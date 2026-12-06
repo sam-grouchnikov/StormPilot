@@ -95,6 +95,7 @@ import org.maplibre.compose.camera.CameraState
 import org.maplibre.compose.camera.rememberCameraState
 import org.maplibre.compose.layers.Anchor
 import org.maplibre.compose.map.MapOptions
+import org.maplibre.compose.map.RenderOptions
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.OrnamentOptions
 import org.maplibre.compose.style.BaseStyle
@@ -681,6 +682,8 @@ fun MapsPage(
                     .fillMaxSize()
                     .focusProperties { canFocus = false },
                 options = MapOptions(
+                    // Keep the map in the same render layer as the floating navbar's backdrop.
+                    renderOptions = RenderOptions(renderMode = RenderOptions.RenderMode.TextureView),
                     ornamentOptions = OrnamentOptions(
                         padding = PaddingValues(0.dp),
                         isLogoEnabled = false,

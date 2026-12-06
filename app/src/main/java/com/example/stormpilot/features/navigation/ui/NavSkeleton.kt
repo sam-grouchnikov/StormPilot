@@ -61,6 +61,9 @@ import com.example.stormpilot.features.shared.viewmodels.MapsViewModel
 import com.example.stormpilot.ui.theme.StormPilotTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.zIndex
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 sealed class TabDest(val route: String, val title: String, val icon: ImageVector) {
     data object Radar : TabDest("dashboard", "Dashboard", Icons.Outlined.Radar)
@@ -90,6 +93,7 @@ fun NavSkeleton() {
     StormPilotTheme(dynamicColor = false) {
         val navController = rememberNavController()
         val tabs = listOf(TabDest.Radar, TabDest.Nav, TabDest.Notes)
+        val navBackdrop = rememberHazeState()
         val mapContentInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
         val standardContentInsets = WindowInsets.safeDrawing.union(WindowInsets.displayCutout)
 
@@ -152,7 +156,9 @@ fun NavSkeleton() {
 
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(navBackdrop),
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
             ) {
@@ -231,6 +237,7 @@ fun NavSkeleton() {
             StormPilotBottomControls(
                 tabs = tabs,
                 currentRoute = currentRoute,
+                navBackdrop = navBackdrop,
                 showNavBar = currentRoute != TabDest.Nav.route || !isMapDestinationSelected.value,
                 onTabSelected = { tab ->
                     navController.navigate(tab.route) {
@@ -337,6 +344,7 @@ private fun clearConfirmationRequirement(action: StormAiAction): StormAiAction =
 private fun StormPilotBottomControls(
     tabs: List<TabDest>,
     currentRoute: String?,
+    navBackdrop: HazeState,
     showNavBar: Boolean,
     onTabSelected: (TabDest) -> Unit,
     modifier: Modifier = Modifier,
@@ -361,6 +369,7 @@ private fun StormPilotBottomControls(
         FloatingNavBar(
             tabs = tabs,
             currentRoute = currentRoute,
+            navBackdrop = navBackdrop,
             onTabSelected = onTabSelected,
             modifier = Modifier
                 .fillMaxWidth()
