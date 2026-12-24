@@ -263,7 +263,7 @@ fun SearchScaffold(
                     FilledIconButton(
                         onClick = { mapActionsExpanded = !mapActionsExpanded },
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceDim,
+                            containerColor = containerColor,
                             contentColor = MaterialTheme.colorScheme.onSurface,
                         ),
                         modifier = Modifier

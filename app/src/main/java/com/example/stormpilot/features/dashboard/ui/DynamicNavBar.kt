@@ -28,12 +28,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -41,6 +43,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.stormpilot.R
 import com.example.stormpilot.core.AppSettings
+import com.example.stormpilot.core.isAppInDarkMode
 import com.example.stormpilot.features.dashboard.ui.alerts.components.AlertDetailBottomSheet
 import com.example.stormpilot.features.dashboard.ui.alerts.components.AlertStatusPanel
 import com.example.stormpilot.features.dashboard.ui.alerts.components.StormSpecsPanel
@@ -65,6 +68,7 @@ fun DashboardOverviewScreen(
     val skeletonShimmer = if (weatherState.isLoading || alertsState.isLoading) rememberSkeletonShimmer() else null
     val useDashboardPlaceholderData = AppSettings.useDashboardPlaceholderData
     val dashboardPlaceholderAssetName = AppSettings.dashboardPlaceholderWeatherAssetName
+    val cardShadowElevation = if (AppSettings.isDarkMode) 0.dp else 2.dp
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -115,39 +119,42 @@ fun DashboardOverviewScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (weatherState.isLoading && skeletonShimmer != null) {
-                SevereOutlookSkeleton(skeletonShimmer, widgetContainerColor)
+                SevereOutlookSkeleton(skeletonShimmer, widgetContainerColor, cardShadowElevation)
             } else {
-                SevereOutlookBanner(weatherState.daily.firstOrNull()?.spcOutlook)
+                SevereOutlookBanner(weatherState.daily.firstOrNull()?.spcOutlook, cardShadowElevation)
             }
 
             if (alertsState.isLoading && skeletonShimmer != null) {
-                AlertStatusSkeleton(skeletonShimmer.delayedBy(80), widgetContainerColor)
+                AlertStatusSkeleton(skeletonShimmer.delayedBy(80), widgetContainerColor, cardShadowElevation)
             } else {
                 AlertStatusPanel(
                     alertsState = alertsState,
                     onAlertClick = mapsViewModel::showAlertDetail,
                     containerColor = widgetContainerColor,
+                    shadowElevation = cardShadowElevation,
                 )
             }
 
             if (skeletonShimmer != null) {
-                StormAiButtonSkeleton(skeletonShimmer.delayedBy(160), widgetContainerColor)
+                StormAiButtonSkeleton(skeletonShimmer.delayedBy(160), widgetContainerColor, cardShadowElevation)
             } else {
                 AskStormAiButton(onClick = onOpenStormAiChat)
             }
 
             if (weatherState.isLoading && skeletonShimmer != null) {
-                StormSpecsSkeleton(skeletonShimmer.delayedBy(240), widgetContainerColor)
-                FiveDayOutlookSkeleton(skeletonShimmer.delayedBy(320), widgetContainerColor)
+                StormSpecsSkeleton(skeletonShimmer.delayedBy(240), widgetContainerColor, cardShadowElevation)
+                FiveDayOutlookSkeleton(skeletonShimmer.delayedBy(320), widgetContainerColor, cardShadowElevation)
             } else {
                 StormSpecsPanel(
                     stormSpecs = weatherState.stormSpecs,
                     current = weatherState.current,
                     containerColor = widgetContainerColor,
+                    shadowElevation = cardShadowElevation,
                 )
                 FiveDayOutlook(
                     daily = weatherState.daily,
                     containerColor = widgetContainerColor,
+                    shadowElevation = cardShadowElevation,
                 )
             }
         }
@@ -163,29 +170,36 @@ fun DashboardOverviewScreen(
 }
 
 @Composable
-private fun SevereOutlookBanner(outlook: String?) {
+private fun SevereOutlookBanner(outlook: String?, shadowElevation: Dp) {
     val risk = outlook?.trim().orEmpty()
-    val (label, artwork) = when {
+    val (label, darkArtwork, lightArtwork) = when {
         risk.equals("HIGH", true) || risk.startsWith("High ", true) ->
-            "High" to R.drawable.high_outlook_banner_cartoon
+            Triple("High", R.drawable.high_outlook_banner_cartoon, R.drawable.high_outlook_banner_light)
         risk.equals("MDT", true) || risk.startsWith("Moderate", true) ->
-            "Moderate" to R.drawable.moderate_risk_banner_cartoon
+            Triple("Moderate", R.drawable.moderate_risk_banner_cartoon, R.drawable.moderate_outlook_banner_light)
         risk.equals("ENH", true) || risk.startsWith("Enhanced", true) ->
-            "Enhanced" to R.drawable.enhanced_outlook_banner_cartoon
+            Triple("Enhanced", R.drawable.enhanced_outlook_banner_cartoon, R.drawable.enhanced_outlook_banner_light)
         risk.equals("SLGT", true) || risk.startsWith("Slight", true) ->
-            "Slight" to R.drawable.slight_outlook_banner_cartoon
+            Triple("Slight", R.drawable.slight_outlook_banner_cartoon, R.drawable.slight_outlook_banner_light)
         risk.equals("MRGL", true) || risk.startsWith("Marginal", true) ->
-            "Marginal" to R.drawable.marginal_outlook_banner_cartoon
+            Triple("Marginal", R.drawable.marginal_outlook_banner_cartoon, R.drawable.marginal_outlook_banner_light)
         risk.startsWith("TSTM", true) || risk.startsWith("General Thunderstorms", true) ->
-            "Thunderstorms" to R.drawable.no_risk_outlook_banner_cartoon
-        else -> risk.ifEmpty { "Unavailable" } to R.drawable.no_risk_outlook_banner_cartoon
+            Triple("Thunderstorms", R.drawable.no_risk_outlook_banner_cartoon, R.drawable.thunderstorms_outlook_banner_light)
+        else -> Triple(
+            risk.ifEmpty { "Unavailable" },
+            R.drawable.no_risk_outlook_banner_cartoon,
+            R.drawable.no_risk_outlook_banner_cartoon,
+        )
     }
+    val artwork = if (isAppInDarkMode()) darkArtwork else lightArtwork
 
+    val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(3.73f)
-            .clip(RoundedCornerShape(18.dp)),
+            .shadow(shadowElevation, shape, clip = false)
+            .clip(shape),
         contentAlignment = Alignment.CenterStart,
     ) {
         Image(

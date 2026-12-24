@@ -12,6 +12,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -54,6 +58,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppCenter() {
     val navController = rememberNavController()
+    var username by rememberSaveable { mutableStateOf("") }
 
     NavHost(
         navController = navController,
@@ -84,11 +89,14 @@ fun AppCenter() {
         }
     ) {
         composable("auth") {
-            AuthExperienceScreen(onLogin = { navController.navigate("skeleton") })
+            AuthExperienceScreen(onLogin = { email ->
+                username = email.trim().substringBefore('@')
+                navController.navigate("skeleton")
+            })
         }
 
         composable("skeleton") {
-            NavSkeleton()
+            NavSkeleton(username = username)
         }
     }
 }

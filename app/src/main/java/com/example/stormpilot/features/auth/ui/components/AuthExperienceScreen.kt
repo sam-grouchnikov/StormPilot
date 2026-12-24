@@ -85,14 +85,13 @@ private enum class AuthMode(val title: String, val subtitle: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AuthExperienceScreen(onLogin: () -> Unit) {
+fun AuthExperienceScreen(onLogin: (String) -> Unit) {
     var mode by rememberSaveable { mutableStateOf(AuthMode.Welcome) }
     val transition = updateTransition(mode, label = "Auth mode")
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
 
     StormPilotTheme(
-        darkTheme = true,
         dynamicColor = false,
         opaqueNavigationBar = false,
         useSurfaceContainerNavigationBar = true,
@@ -160,8 +159,8 @@ fun AuthExperienceScreen(onLogin: () -> Unit) {
                                 AuthForm(
                                     isSignUp = panelMode == AuthMode.SignUp,
                                     minHeight = formHeight,
-                                    onPrimaryAction = {
-                                        if (mode == panelMode) onLogin()
+                                    onPrimaryAction = { email ->
+                                        if (mode == panelMode) onLogin(email)
                                     },
                                     onSwitchMode = {
                                         if (mode == panelMode) {
@@ -285,7 +284,7 @@ private fun AuthHeaderCopy(mode: AuthMode, modifier: Modifier = Modifier) {
 private fun AuthForm(
     isSignUp: Boolean,
     minHeight: Dp,
-    onPrimaryAction: () -> Unit,
+    onPrimaryAction: (String) -> Unit,
     onSwitchMode: () -> Unit,
 ) {
     val colors = MaterialTheme.extendedColors.auth
@@ -325,7 +324,7 @@ private fun AuthForm(
         Spacer(modifier = Modifier.height(30.dp))
 
         Button(
-            onClick = onPrimaryAction,
+            onClick = { onPrimaryAction(email) },
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(40.dp),
             colors = ButtonDefaults.buttonColors(

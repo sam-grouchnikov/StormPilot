@@ -1,5 +1,6 @@
 package com.example.stormpilot.features.shared.viewmodels
 
+import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
@@ -51,7 +52,9 @@ class GenAIViewModel @Inject constructor(
                     )
                     if (response.actions.isNotEmpty()) {
                         withContext(Dispatchers.Main.immediate) {
-                            onActions(response.actions)
+                            if (chatMessages.any { it.id == loadingMessageId }) {
+                                onActions(response.actions)
+                            }
                         }
                     }
                 }
@@ -101,23 +104,35 @@ class GenAIViewModel @Inject constructor(
     fun sendMessage(
         prompt: String,
         onActions: (List<StormAiAction>) -> Unit = {},
+        requestContext: String? = null,
+        photos: List<Uri> = emptyList(),
     ) {
+        if (prompt.isBlank() && photos.isEmpty()) return
+        chatMessages.add(ChatMessage(text = prompt, isUser = true, photos = photos))
+        if (prompt.isBlank()) return
+
         val loadingMessage = ChatMessage(
             text = null,
             isUser = false,
             isLoading = true
         )
 
-        chatMessages.add(ChatMessage(text = prompt, isUser = true))
         chatMessages.add(loadingMessage)
 
+        val assistantInput = requestContext?.let { "$it\n\nUser request: $prompt" } ?: prompt
         viewModelScope.launch {
             promptTestStream(
-                prompt = prompt,
+                prompt = assistantInput,
                 loadingMessageId = loadingMessage.id,
                 onActions = onActions,
             )
         }
+    }
+
+    fun clearChat(): List<Uri> {
+        val photos = chatMessages.flatMap { it.photos }
+        chatMessages.clear()
+        return photos
     }
 
     private fun Throwable.readableMessage(): String {

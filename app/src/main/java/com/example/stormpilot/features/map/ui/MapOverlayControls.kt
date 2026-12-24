@@ -58,11 +58,7 @@ internal fun MapOverlayControls(
         FilledIconButton(
             onClick = { showLayersSheet = true },
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceDim
-            ),
-            modifier = Modifier.coloredShadow(
-                color = colors.navigation.floatingControlShadow,
-                blurRadius = 2.dp,
+                containerColor = colors.navigation.floatingControlContainer,
             ),
         ) {
             Icon(

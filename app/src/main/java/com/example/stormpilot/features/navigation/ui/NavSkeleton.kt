@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -28,10 +29,13 @@ import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.MaterialTheme
@@ -47,13 +51,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.stormpilot.core.StormAiAction
-import com.example.stormpilot.features.common.ui.AnimatedStormAiChatBackdrop
 import com.example.stormpilot.features.ai.ui.chat.ChatPopup
 import com.example.stormpilot.features.dashboard.ui.RadarPage
 import com.example.stormpilot.features.map.ui.MapsPage
 import com.example.stormpilot.features.navigation.ui.components.FloatingNavBar
-import com.example.stormpilot.features.navigation.ui.components.StormAiRequestSheet
-import com.example.stormpilot.features.navigation.ui.components.StormAiSheetMode
+import com.example.stormpilot.features.navigation.ui.components.StormAiScreenGlow
+import com.example.stormpilot.features.navigation.ui.components.rememberStormAiVoiceInput
 import com.example.stormpilot.features.notes.FieldNotesPage
 import com.example.stormpilot.features.shared.viewmodels.GenAIViewModel
 import com.example.stormpilot.features.settings.ui.SettingsPage
@@ -77,11 +80,10 @@ sealed class TabDest(val route: String, val title: String, val icon: ImageVector
  */
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
-fun NavSkeleton() {
+fun NavSkeleton(username: String = "") {
     val isMapDestinationSelected = remember { mutableStateOf(false) }
     val showSettings = remember { mutableStateOf(false) }
     var showStormAiChat by remember { mutableStateOf(false) }
-    var showStormAiVoice by remember { mutableStateOf(false) }
     var confirmationMessage by remember { mutableStateOf<String?>(null) }
     var confirmationRiskSummary by remember { mutableStateOf<String?>(null) }
     var confirmationConfirmLabel by remember { mutableStateOf("Confirm") }
@@ -94,11 +96,32 @@ fun NavSkeleton() {
         val navController = rememberNavController()
         val tabs = listOf(TabDest.Radar, TabDest.Nav, TabDest.Notes)
         val navBackdrop = rememberHazeState()
+        val micInteractions = remember { MutableInteractionSource() }
+        var micPulse by remember { mutableIntStateOf(0) }
         val mapContentInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
         val standardContentInsets = WindowInsets.safeDrawing.union(WindowInsets.displayCutout)
 
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route
+        var requestedTab by remember(backStackEntry) { mutableStateOf<TabDest?>(null) }
+
+        LaunchedEffect(requestedTab) {
+            val tab = requestedTab ?: return@LaunchedEffect
+            if (tab.route != currentRoute) {
+                // Give the pill a frame to start animating before navigation changes the route.
+                withFrameNanos { }
+                withFrameNanos { }
+                if (requestedTab != tab) return@LaunchedEffect
+            }
+            navController.navigate(tab.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+            if (tab.route == currentRoute) requestedTab = null
+        }
 
         fun showConfirmation(
             message: String,
@@ -155,6 +178,10 @@ fun NavSkeleton() {
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
+            val voiceInput = rememberStormAiVoiceInput(micInteractions) { transcript ->
+                showStormAiChat = true
+                genAIViewModel.sendMessage(transcript, ::handleStormAiChatActions)
+            }
             Scaffold(
                 modifier = Modifier
                     .fillMaxSize()
@@ -179,9 +206,9 @@ fun NavSkeleton() {
                         startDestination = TabDest.Nav.route,
                         enterTransition = {
                             slideInHorizontally(
-                                initialOffsetX = { it / 8 },
-                                animationSpec = tween(380),
-                            ) + fadeIn(animationSpec = tween(260))
+                                initialOffsetX = { it / 16 },
+                                animationSpec = tween(180),
+                            ) + fadeIn(animationSpec = tween(140))
                         },
                         exitTransition = {
                             slideOutHorizontally(
@@ -217,7 +244,6 @@ fun NavSkeleton() {
                             RadarPage(
                                 onOpenSettings = { showSettings.value = true },
                                 onOpenStormAiChat = { showStormAiChat = true },
-                                onOpenStormAiVoice = { showStormAiVoice = true },
                             )
                         }
                         composable(TabDest.Notes.route) {
@@ -227,49 +253,36 @@ fun NavSkeleton() {
                 }
             }
 
-            AnimatedStormAiChatBackdrop(
-                visible = showStormAiChat,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(1f),
-            )
-
             StormPilotBottomControls(
                 tabs = tabs,
-                currentRoute = currentRoute,
+                selectedRoute = requestedTab?.route ?: currentRoute,
                 navBackdrop = navBackdrop,
                 showNavBar = currentRoute != TabDest.Nav.route || !isMapDestinationSelected.value,
-                onTabSelected = { tab ->
-                    navController.navigate(tab.route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
+                onTabSelected = { requestedTab = it },
+                micInteractions = micInteractions,
+                isRecording = voiceInput.isRecording,
+                isTapRecording = voiceInput.isTapRecording,
+                onMicActivate = { hold ->
+                    micPulse++
+                    voiceInput.activate(hold)
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
 
-            if (showStormAiChat) {
-                ChatPopup(
-                    onDismiss = { showStormAiChat = false },
-                    viewModel = genAIViewModel,
-                    onActions = ::handleStormAiChatActions,
-                )
-            }
+            StormAiScreenGlow(
+                interactionSource = micInteractions,
+                isRecording = voiceInput.isRecording,
+                pulseCount = micPulse,
+                modifier = Modifier.matchParentSize().zIndex(1f),
+            )
 
-            if (showStormAiVoice) {
-                StormAiRequestSheet(
-                    mode = StormAiSheetMode.Voice,
-                    onDismiss = { showStormAiVoice = false },
-                    onSubmit = { prompt ->
-                        showStormAiVoice = false
-                        showStormAiChat = true
-                        genAIViewModel.sendMessage(prompt, ::handleStormAiChatActions)
-                    },
-                )
-            }
+            ChatPopup(
+                username = username,
+                visible = showStormAiChat,
+                onDismiss = { showStormAiChat = false },
+                viewModel = genAIViewModel,
+                onActions = ::handleStormAiChatActions,
+            )
 
             AnimatedVisibility(
                 visible = showSettings.value,
@@ -343,10 +356,14 @@ private fun clearConfirmationRequirement(action: StormAiAction): StormAiAction =
 @Composable
 private fun StormPilotBottomControls(
     tabs: List<TabDest>,
-    currentRoute: String?,
+    selectedRoute: String?,
     navBackdrop: HazeState,
     showNavBar: Boolean,
     onTabSelected: (TabDest) -> Unit,
+    micInteractions: MutableInteractionSource,
+    isRecording: Boolean,
+    isTapRecording: Boolean,
+    onMicActivate: (hold: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -368,13 +385,21 @@ private fun StormPilotBottomControls(
     ) {
         FloatingNavBar(
             tabs = tabs,
-            currentRoute = currentRoute,
+            currentRoute = selectedRoute,
             navBackdrop = navBackdrop,
             onTabSelected = onTabSelected,
+            micInteractions = micInteractions,
+            isRecording = isRecording,
+            isTapRecording = isTapRecording,
+            onMicActivate = onMicActivate,
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                .windowInsetsPadding(
+                    WindowInsets.navigationBars.union(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                    ),
+                )
+                .padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
         )
     }
 }

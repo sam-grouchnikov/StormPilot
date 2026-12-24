@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.stormpilot.R
@@ -80,6 +81,7 @@ fun AlertStatusPanel(
     alertsState: AlertsUiState,
     onAlertClick: (NwsAlert) -> Unit,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    shadowElevation: Dp = 0.dp,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val panelHasAlert = alertsState.hasAnyAlert
@@ -139,6 +141,7 @@ fun AlertStatusPanel(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = containerColor,
+        shadowElevation = shadowElevation,
     ) {
         Column(
             modifier = Modifier.padding(vertical = 14.dp, horizontal = 12.dp),

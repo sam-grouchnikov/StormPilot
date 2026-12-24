@@ -8,7 +8,6 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -29,15 +28,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.example.stormpilot.ui.theme.extendedColors
+import com.example.stormpilot.features.common.ui.stormAiShortcutBorder
+import com.example.stormpilot.features.common.ui.stormAiShortcutGradient
 
 private const val ShortcutStaggerMillis = 55
 
@@ -83,29 +78,8 @@ private fun AnimatedVisibilityScope.SearchShortcutPill(
     isStormAi: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val colors = MaterialTheme.extendedColors
-    val border = if (isStormAi) {
-        val aiBlue = colors.search.stormAiGradientStart.takeUnless { it == Color.White }
-            ?: colors.stormAi.glowStop1
-        BorderStroke(1.5.dp, aiBlue)
-    } else {
-        null
-    }
-    val iconModifier = if (isStormAi) {
-        Modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithCache {
-                val gradient = Brush.linearGradient(
-                    colors = listOf(colors.search.stormAiGradientStart, colors.search.stormAiGradientEnd),
-                )
-                onDrawWithContent {
-                    drawContent()
-                    drawRect(gradient, blendMode = BlendMode.SrcIn)
-                }
-            }
-    } else {
-        Modifier
-    }
+    val border = if (isStormAi) stormAiShortcutBorder() else null
+    val iconModifier = if (isStormAi) Modifier.stormAiShortcutGradient() else Modifier
 
     val entranceDelay = entranceIndex * ShortcutStaggerMillis
     Surface(

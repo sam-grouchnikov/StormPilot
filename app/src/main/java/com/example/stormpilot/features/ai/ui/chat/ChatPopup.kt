@@ -1,300 +1,382 @@
 package com.example.stormpilot.features.ai.ui.chat
 
+import android.hardware.camera2.CameraManager
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.Thunderstorm
-import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.stormpilot.core.StormAiAction
-import com.example.stormpilot.features.common.ui.AnimatedStormAiShadowContainer
+import com.example.stormpilot.core.isAppInDarkMode
+import com.example.stormpilot.features.navigation.ui.components.rememberStormAiVoiceInput
 import com.example.stormpilot.features.shared.viewmodels.GenAIViewModel
 import com.example.stormpilot.ui.theme.extendedColors
-import kotlinx.coroutines.delay
+import java.time.LocalTime
 import kotlinx.coroutines.launch
 
-private data class ContextualChatPrompt(
+private enum class ChatMode(
     val label: String,
-    val prompt: String,
-    val icon: ImageVector,
-)
+    val placeholder: String,
+    val requestContext: String,
+) {
+    Info("Info", "Ask about weather or alerts", "Focus on explaining the weather, alerts, or conditions."),
+    Route("Route", "Where are you headed?", "Help plan or evaluate a route with current weather in mind."),
+}
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class ChatMenuAction(val label: String, val icon: ImageVector) {
+    AddPhotos("Add photos", Icons.Outlined.PhotoLibrary),
+    TakePhoto("Take photo", Icons.Outlined.PhotoCamera),
+    Clear("Clear", Icons.Outlined.DeleteOutline),
+}
+
 @Composable
 fun ChatPopup(
+    visible: Boolean,
     onDismiss: () -> Unit,
     viewModel: GenAIViewModel,
     onActions: (List<StormAiAction>) -> Unit = {},
+    username: String = "",
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    val focusManager = LocalFocusManager.current
-    var inputText by remember { mutableStateOf("") }
-
-    val chatMessages = viewModel.chatMessages
-    val promptSuggestions = rememberContextualChatPrompts()
-    val listState = rememberLazyListState()
-
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { sheetValue ->
-            sheetValue != SheetValue.Hidden
-        }
-    )
-
-    fun scrollToBottom() {
-        if (chatMessages.isNotEmpty()) {
-            coroutineScope.launch {
-                listState.animateScrollToItem(chatMessages.lastIndex)
+    val context = LocalContext.current
+    var draftPhotos by rememberSaveable { mutableStateOf(arrayListOf<Uri>()) }
+    var pendingCameraPhoto by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { photos ->
+        draftPhotos = ArrayList((draftPhotos + photos).distinct())
+    }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        pendingCameraPhoto?.let { photo ->
+            if (taken) {
+                draftPhotos = ArrayList(draftPhotos + photo)
+            } else {
+                deleteChatCameraPhotos(context, listOf(photo))
             }
         }
+        pendingCameraPhoto = null
     }
 
-    fun sendMessage() {
-        val prompt = inputText.trim()
-        if (prompt.isBlank()) return
+    StormAiChatSheet(visible = visible, onDismiss = onDismiss) {
+        val coroutineScope = rememberCoroutineScope()
+        val focusManager = LocalFocusManager.current
+        val listState = rememberLazyListState()
+        var inputText by rememberSaveable { mutableStateOf("") }
+        var mode by rememberSaveable { mutableStateOf(ChatMode.Info) }
+        val messages = viewModel.chatMessages
+        var showClearConfirmation by remember { mutableStateOf(false) }
 
-        inputText = ""
-        focusManager.clearFocus()
-        viewModel.sendMessage(prompt, onActions)
-    }
-
-    fun sendPromptSuggestion(prompt: String) {
-        inputText = ""
-        focusManager.clearFocus()
-        viewModel.sendMessage(prompt, onActions)
-    }
-
-    LaunchedEffect(Unit) {
-        if (chatMessages.isNotEmpty()) {
-            listState.scrollToItem(chatMessages.lastIndex)
+        fun send(prompt: String) {
+            val message = prompt.trim()
+            val photos = draftPhotos.toList()
+            if (message.isEmpty() && photos.isEmpty()) return
+            draftPhotos = arrayListOf()
+            focusManager.clearFocus()
+            viewModel.sendMessage(message, onActions, requestContext = mode.requestContext, photos = photos)
         }
-    }
 
-    LaunchedEffect(chatMessages.size) {
-        if (chatMessages.isNotEmpty()) {
-            delay(40)
-            listState.animateScrollToItem(chatMessages.lastIndex)
+        val micInteractions = remember { MutableInteractionSource() }
+        val voiceInput = rememberStormAiVoiceInput(micInteractions) { transcript -> send(transcript) }
+        LaunchedEffect(visible) {
+            if (!visible) voiceInput.cancel()
         }
-    }
+        LaunchedEffect(messages.size) {
+            if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex)
+        }
 
-    val sendButtonScale by animateFloatAsState(
-        targetValue = if (inputText.isNotBlank()) 1f else 0.92f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
-        label = "sendButtonScale"
-    )
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        dragHandle = null,
-        tonalElevation = 0.dp,
-        scrimColor = Color.Transparent,
-    ) {
-        AnimatedStormAiShadowContainer(
+        val palette = MaterialTheme.extendedColors.stormAi
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.88f)
-                .padding(horizontal = 10.dp, vertical = 12.dp)
-                .navigationBarsPadding()
-                .imePadding(),
-            cornerRadius = 30.dp,
-            blurRadius = 11.dp,
-            shadowPadding = 0.dp,
-            drawBorder = true,
+                .fillMaxSize()
+                .then(
+                    if (messages.isEmpty()) {
+                        Modifier.drawWithCache {
+                            val horizon = Brush.radialGradient(
+                                0f to palette.glowStop1.copy(alpha = 0.22f),
+                                0.55f to palette.glowStop2.copy(alpha = 0.10f),
+                                1f to Color.Transparent,
+                                center = Offset(size.width * 0.77f, size.height),
+                                radius = size.maxDimension * 0.85f,
+                            )
+                            onDrawBehind { drawRect(horizon) }
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth()
-                    .padding(1.5.dp),
-                shape = RoundedCornerShape(28.5.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f),
-                tonalElevation = 12.dp,
-                shadowElevation = 18.dp
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text(
+                    text = "StormAI",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close chat")
+                }
+            }
+
+            if (messages.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    EmptyChatState(username)
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(items = messages, key = { it.id }) { message ->
+                        ChatBubble(
+                            message = message,
+                            onAnimatedContentChanged = {
+                                if (messages.lastOrNull()?.id == message.id) {
+                                    coroutineScope.launch { listState.animateScrollToItem(messages.lastIndex) }
+                                }
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
+            ChatModeSelector(selected = mode, onSelect = { mode = it })
+            Spacer(Modifier.height(12.dp))
+            ChatComposer(
+                text = inputText,
+                onTextChange = { inputText = it },
+                mode = mode,
+                photos = draftPhotos,
+                onRemovePhoto = { photo ->
+                    draftPhotos = ArrayList(draftPhotos - photo)
+                    deleteChatCameraPhotos(context, listOf(photo))
+                },
+                isRecording = voiceInput.isRecording,
+                micInteractions = micInteractions,
+                onMicClick = {
+                    focusManager.clearFocus()
+                    voiceInput.activate(hold = false)
+                },
+                onMenuAction = { action ->
+                    when (action) {
+                        ChatMenuAction.AddPhotos -> pickPhotos.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                        ChatMenuAction.TakePhoto -> {
+                            runCatching {
+                                val cameraManager = context.getSystemService(CameraManager::class.java)
+                                check(cameraManager?.cameraIdList?.isNotEmpty() == true)
+                                val photo = createChatCameraPhoto(context)
+                                pendingCameraPhoto = photo
+                                takePhoto.launch(photo)
+                            }.onFailure {
+                                pendingCameraPhoto?.let { deleteChatCameraPhotos(context, listOf(it)) }
+                                pendingCameraPhoto = null
+                                Toast.makeText(context, "Camera unavailable", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        ChatMenuAction.Clear -> showClearConfirmation = true
+                    }
+                },
+                onSend = {
+                    val prompt = inputText
+                    inputText = ""
+                    send(prompt)
+                },
+            )
+        }
+
+        if (showClearConfirmation) {
+            AlertDialog(
+                onDismissRequest = { showClearConfirmation = false },
+                title = { Text("Clear chat?") },
+                text = { Text("Remove the messages and current draft from this chat?") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        voiceInput.cancel()
+                        deleteChatCameraPhotos(context, viewModel.clearChat() + draftPhotos)
+                        draftPhotos = arrayListOf()
+                        inputText = ""
+                        showClearConfirmation = false
+                    }) { Text(ChatMenuAction.Clear.label) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearConfirmation = false }) { Text("Cancel") }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyChatState(username: String) {
+    val greeting = remember {
+        when (LocalTime.now().hour) {
+            in 0..11 -> listOf(
+                "Good morning!",
+                "Morning! Ready to start?",
+                "Rise and shine!",
+                "What's on deck today?"
+            ).random()
+
+            in 12..17 -> listOf(
+                "Good afternoon!",
+                "Afternoon! Need a hand?",
+                "How's your day going?",
+                "Ready to dive in?"
+            ).random()
+
+            else -> listOf(
+                "Good evening!",
+                "Evening! Need anything?",
+                "What's on tonight's agenda?",
+                "Winding down or working?"
+            ).random()
+        }
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        StormAiGreetingIcon(modifier = Modifier.size(70.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = if (username.isBlank()) greeting else "$greeting, $username",
+            modifier = Modifier.padding(horizontal = 12.dp),
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontWeight = FontWeight.SemiBold
+            ),
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun ChatModeSelector(selected: ChatMode, onSelect: (ChatMode) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val routeProgress by animateFloatAsState(
+        targetValue = if (selected == ChatMode.Route) 1f else 0f,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "StormAI chat mode",
+    )
+    val infoProgress = 1f - routeProgress
+    val optionWidth = 63.dp
+    val optionHeight = 34.dp
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(colors.surfaceContainerHigh)
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.65f), CircleShape)
+            .padding(3.dp)
+            .selectableGroup(),
+    ) {
+        Box(
+            Modifier.align(Alignment.CenterStart)
+                .offset(x = optionWidth * routeProgress)
+                .size(width = optionWidth, height = optionHeight)
+                .background(colors.primaryContainer, CircleShape),
+        )
+        Row {
+            ChatMode.entries.forEach { mode ->
+                val isInfo = mode == ChatMode.Info
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            MaterialTheme.colorScheme.surfaceContainerLowest
-                        )
+                        .width(optionWidth)
+                        .heightIn(min = optionHeight)
+                        .clip(CircleShape)
+                        .selectable(selected = mode == selected, role = Role.Tab, onClick = { onSelect(mode) }),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        ChatPopupHeader(onDismiss = onDismiss)
-
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            if (chatMessages.isEmpty()) {
-                                item {
-                                    EmptyChatState(
-                                        prompts = promptSuggestions,
-                                        onPromptClick = ::sendPromptSuggestion,
-                                    )
-                                }
-                            } else {
-                                items(
-                                    items = chatMessages,
-                                    key = { it.id }
-                                ) { message ->
-                                    ChatBubble(
-                                        message = message,
-                                        onAnimatedContentChanged = {
-                                            if (chatMessages.lastOrNull()?.id == message.id) {
-                                                scrollToBottom()
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        if (chatMessages.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            ContextualPromptRow(
-                                prompts = promptSuggestions,
-                                onPromptClick = ::sendPromptSuggestion,
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        AnimatedStormAiShadowContainer() {
-
-
-                        }
-
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(28.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 6.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                OutlinedTextField(
-                                    value = inputText,
-                                    onValueChange = { inputText = it },
-                                    placeholder = {
-                                        Text(
-                                            "Ask StormPilot AI anything",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                                        )
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(22.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color.Transparent,
-                                        unfocusedBorderColor = Color.Transparent,
-                                        disabledBorderColor = Color.Transparent,
-                                        cursorColor = MaterialTheme.extendedColors.theme.vibrantPrimary,
-                                        focusedContainerColor = Color.Transparent,
-                                        unfocusedContainerColor = Color.Transparent
-                                    ),
-                                    maxLines = 4,
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                    keyboardActions = KeyboardActions(onSend = { sendMessage() })
-                                )
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                FilledIconButton(
-                                    onClick = { sendMessage() },
-                                    enabled = inputText.isNotBlank(),
-                                    modifier = Modifier
-                                        .padding(bottom = 4.dp)
-                                        .scale(sendButtonScale),
-                                    colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = MaterialTheme.extendedColors.theme.vibrantPrimary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
-                                    )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.Send,
-                                        contentDescription = "Send prompt"
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Text(
+                        text = mode.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = lerp(
+                            colors.onSurfaceVariant,
+                            colors.onPrimaryContainer,
+                            if (isInfo) infoProgress else routeProgress,
+                        ),
+                    )
                 }
             }
         }
@@ -302,161 +384,162 @@ fun ChatPopup(
 }
 
 @Composable
-private fun rememberContextualChatPrompts(): List<ContextualChatPrompt> = remember {
-    listOf(
-        ContextualChatPrompt(
-            label = "Alert summary",
-            prompt = "Summarize active weather alerts for my current location. Include severity, timing, and what I should do first.",
-            icon = Icons.Outlined.WarningAmber,
-        ),
-        ContextualChatPrompt(
-            label = "Weather brief",
-            prompt = "Give me a concise weather brief for my current location, including current conditions, the next few hours, and anything that could affect travel.",
-            icon = Icons.Outlined.Cloud,
-        ),
-        ContextualChatPrompt(
-            label = "Storm setup",
-            prompt = "Explain the current storm environment near me in plain language. Focus on instability, wind, moisture, and what risks they imply.",
-            icon = Icons.Outlined.Thunderstorm,
-        ),
-        ContextualChatPrompt(
-            label = "Travel timing",
-            prompt = "Help me choose safer travel timing today based on current alerts and forecast trends near my location.",
-            icon = Icons.Outlined.LocationOn,
-        ),
-    )
-}
-
-@Composable
-private fun ChatPopupHeader(onDismiss: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.extendedColors.theme.vibrantPrimary.copy(alpha = 0.12f)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = MaterialTheme.extendedColors.theme.vibrantPrimary,
-                modifier = Modifier.padding(10.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "StormPilot AI",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "Chat with a weather-aware agent",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        TextButton(onClick = onDismiss) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Close chat"
-            )
-        }
-    }
-
-    Spacer(modifier = Modifier.height(16.dp))
-}
-
-@Composable
-private fun EmptyChatState(
-    prompts: List<ContextualChatPrompt>,
-    onPromptClick: (String) -> Unit,
+private fun ChatComposer(
+    text: String,
+    onTextChange: (String) -> Unit,
+    mode: ChatMode,
+    photos: List<Uri>,
+    onRemovePhoto: (Uri) -> Unit,
+    isRecording: Boolean,
+    micInteractions: MutableInteractionSource,
+    onMicClick: () -> Unit,
+    onMenuAction: (ChatMenuAction) -> Unit,
+    onSend: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.75f),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+    val colors = MaterialTheme.colorScheme
+    val textStyle = MaterialTheme.typography.bodyLarge
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Text(
-                text = "Ask for routing help, weather context, or quick planning.",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            ContextualPromptRow(
-                prompts = prompts,
-                onPromptClick = onPromptClick,
-            )
-
-        }
-    }
-}
-
-@Composable
-private fun ContextualPromptRow(
-    prompts: List<ContextualChatPrompt>,
-    onPromptClick: (String) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
-        prompts.forEach { prompt ->
-            ContextualPromptChip(
-                prompt = prompt,
-                onClick = { onPromptClick(prompt.prompt) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ContextualPromptChip(
-    prompt: ContextualChatPrompt,
-    onClick: () -> Unit,
-) {
     Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        Column(modifier = Modifier.padding(8.dp)) {
+            if (photos.isNotEmpty()) {
+                ChatPhotoStrip(photos, modifier = Modifier.padding(4.dp), onRemove = onRemovePhoto)
+                Text(
+                    text = "Photos stay in this chat. StormAI receives the message text.",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            BasicTextField(
+                value = text,
+                onValueChange = onTextChange,
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = textStyle.copy(color = colors.onSurface),
+                cursorBrush = SolidColor(colors.primary),
+                minLines = 1,
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSend() }),
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.TopStart,
+                    ) {
+                        if (text.isEmpty()) {
+                            Text(mode.placeholder, style = textStyle, color = colors.onSurfaceVariant)
+                        }
+                        innerTextField()
+                    }
+                },
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChatOptionsMenu(onMenuAction)
+                Spacer(Modifier.weight(1f))
+                IconButton(
+                    onClick = onMicClick,
+                    interactionSource = micInteractions,
+                ) {
+                    Icon(
+                        imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                        contentDescription = if (isRecording) "Stop recording" else "Record a voice message",
+                        tint = if (isRecording) colors.error else colors.onSurface,
+                    )
+                }
+                FilledIconButton(
+                    onClick = onSend,
+                    enabled = text.isNotBlank() || photos.isNotEmpty(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                        disabledContainerColor = colors.surfaceContainerHighest,
+                        disabledContentColor = colors.onSurfaceVariant,
+                    ),
+                ) {
+                    Icon(Icons.Rounded.ArrowUpward, contentDescription = "Send message")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatOptionsMenu(onSelect: (ChatMenuAction) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val darkMode = isAppInDarkMode()
+    val chatSurface = colors.surfaceContainerLowest
+    var expanded by remember { mutableStateOf(false) }
+    val openProgress by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "Chat options toggle",
+    )
+    val buttonLabel = if (expanded) "Close chat options" else "Chat options"
+
+    Box {
+        IconButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.semantics { contentDescription = buttonLabel },
         ) {
-            Icon(
-                imageVector = prompt.icon,
-                contentDescription = null,
-                tint = MaterialTheme.extendedColors.theme.vibrantPrimary,
-                modifier = Modifier.size(17.dp),
-            )
-            Text(
-                text = prompt.label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = 1,
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Rounded.MoreHoriz,
+                    contentDescription = null,
+                    modifier = Modifier.graphicsLayer {
+                        rotationZ = 100f * openProgress
+                        alpha = 1f - openProgress
+                    },
+                )
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = null,
+                    modifier = Modifier.graphicsLayer {
+                        rotationZ = -80f * (1f - openProgress)
+                        alpha = openProgress
+                    },
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.widthIn(min = 176.dp),
+            shape = RoundedCornerShape(24.dp),
+            containerColor = if (darkMode) lerp(chatSurface, colors.scrim, 0.25f) else chatSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = if (darkMode) 8.dp else 12.dp,
+        ) {
+            ChatMenuAction.entries.forEach { action ->
+                DropdownMenuItem(
+                    text = { Text(action.label) },
+                    contentPadding = PaddingValues(start = 20.dp, end = 12.dp),
+                    leadingIcon = {
+                        Icon(
+                            action.icon,
+                            contentDescription = null,
+                            tint = if (action == ChatMenuAction.Clear) colors.error else colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(action)
+                    },
+                )
+            }
         }
     }
 }

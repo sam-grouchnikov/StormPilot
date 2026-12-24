@@ -1,4 +1,4 @@
 <resources>
-    <style name="Theme.StormPilot" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.StormPilot" parent="Theme.Material3.DayNight.NoActionBar">
     </style>
 </resources>

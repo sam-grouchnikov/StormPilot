@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -591,11 +592,13 @@ private data class HourlyForecastChartPoint(
 fun FiveDayOutlook(
     daily: List<DailyWeatherOutlook>,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    shadowElevation: Dp = 0.dp,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
+        shadowElevation = shadowElevation,
     ) {
         Column(modifier = Modifier.padding(horizontal = 28.dp)) {
             daily.forEachIndexed { index, outlook ->

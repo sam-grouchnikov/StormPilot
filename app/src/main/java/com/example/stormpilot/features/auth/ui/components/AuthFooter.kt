@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -111,6 +112,11 @@ private fun AuthProviderButton(label: String, @DrawableRes logo: Int, modifier: 
             painter = painterResource(logo),
             contentDescription = null,
             modifier = Modifier.size(18.dp),
+            colorFilter = if (logo == R.drawable.apple_logo_white) {
+                ColorFilter.tint(colors.primaryContent)
+            } else {
+                null
+            },
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(text = label, style = MaterialTheme.typography.bodyMedium)

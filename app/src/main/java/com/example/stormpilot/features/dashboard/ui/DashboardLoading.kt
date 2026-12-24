@@ -107,11 +107,12 @@ internal fun SkeletonBlock(
 }
 
 @Composable
-internal fun SevereOutlookSkeleton(shimmer: SkeletonShimmer, containerColor: Color) {
+internal fun SevereOutlookSkeleton(shimmer: SkeletonShimmer, containerColor: Color, shadowElevation: Dp) {
     Surface(
         modifier = Modifier.fillMaxWidth().aspectRatio(3.73f),
         color = containerColor,
         shape = RoundedCornerShape(18.dp),
+        shadowElevation = shadowElevation,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 28.dp),
@@ -128,8 +129,8 @@ internal fun SevereOutlookSkeleton(shimmer: SkeletonShimmer, containerColor: Col
 }
 
 @Composable
-internal fun AlertStatusSkeleton(shimmer: SkeletonShimmer, containerColor: Color) {
-    Surface(color = containerColor, shape = RoundedCornerShape(16.dp)) {
+internal fun AlertStatusSkeleton(shimmer: SkeletonShimmer, containerColor: Color, shadowElevation: Dp) {
+    Surface(color = containerColor, shape = RoundedCornerShape(16.dp), shadowElevation = shadowElevation) {
         Row(
             modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 22.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -145,8 +146,8 @@ internal fun AlertStatusSkeleton(shimmer: SkeletonShimmer, containerColor: Color
 }
 
 @Composable
-internal fun StormAiButtonSkeleton(shimmer: SkeletonShimmer, containerColor: Color) {
-    Surface(color = containerColor, shape = RoundedCornerShape(20.dp)) {
+internal fun StormAiButtonSkeleton(shimmer: SkeletonShimmer, containerColor: Color, shadowElevation: Dp) {
+    Surface(color = containerColor, shape = RoundedCornerShape(20.dp), shadowElevation = shadowElevation) {
         Row(
             modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -162,7 +163,7 @@ internal fun StormAiButtonSkeleton(shimmer: SkeletonShimmer, containerColor: Col
 }
 
 @Composable
-internal fun StormSpecsSkeleton(shimmer: SkeletonShimmer, containerColor: Color) {
+internal fun StormSpecsSkeleton(shimmer: SkeletonShimmer, containerColor: Color, shadowElevation: Dp) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         repeat(2) { row ->
             val rowShimmer = shimmer.delayedBy(row * 50)
@@ -172,6 +173,7 @@ internal fun StormSpecsSkeleton(shimmer: SkeletonShimmer, containerColor: Color)
                         modifier = Modifier.weight(1f),
                         color = containerColor,
                         shape = RoundedCornerShape(40.dp),
+                        shadowElevation = shadowElevation,
                     ) {
                         Row(
                             modifier = Modifier.height(59.dp).padding(horizontal = 20.dp),
@@ -192,8 +194,8 @@ internal fun StormSpecsSkeleton(shimmer: SkeletonShimmer, containerColor: Color)
 }
 
 @Composable
-internal fun FiveDayOutlookSkeleton(shimmer: SkeletonShimmer, containerColor: Color) {
-    Surface(color = containerColor, shape = RoundedCornerShape(18.dp)) {
+internal fun FiveDayOutlookSkeleton(shimmer: SkeletonShimmer, containerColor: Color, shadowElevation: Dp) {
+    Surface(color = containerColor, shape = RoundedCornerShape(18.dp), shadowElevation = shadowElevation) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
             repeat(5) { day ->
                 val rowShimmer = shimmer.delayedBy(day * 50)

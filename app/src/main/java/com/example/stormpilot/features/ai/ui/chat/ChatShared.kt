@@ -1,5 +1,6 @@
 package com.example.stormpilot.features.ai.ui.chat
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -47,7 +48,8 @@ data class ChatMessage(
     val id: Long = System.nanoTime(),
     val text: String?,
     val isUser: Boolean,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val photos: List<Uri> = emptyList(),
 )
 
 @Composable
@@ -129,11 +131,16 @@ fun ChatBubble(
                         }
 
                         if (isUser) {
-                            Text(
-                                text = message.text.orEmpty(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = textColor
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (message.photos.isNotEmpty()) ChatPhotoStrip(message.photos)
+                                if (!message.text.isNullOrBlank()) {
+                                    Text(
+                                        text = message.text,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = textColor,
+                                    )
+                                }
+                            }
                         } else {
                             AnimatedAssistantText(
                                 text = message.text.orEmpty(),
