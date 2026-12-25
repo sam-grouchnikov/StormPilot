@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -42,8 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -58,15 +55,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import com.example.stormpilot.core.isAppInDarkMode
+import com.example.stormpilot.features.common.ui.frostedGlass
+import com.example.stormpilot.features.common.ui.frostedGlassRim
 import com.example.stormpilot.features.common.ui.stormAiShortcutBorder
 import com.example.stormpilot.features.common.ui.stormAiShortcutBrush
 import com.example.stormpilot.features.common.ui.stormAiShortcutGradient
 import com.example.stormpilot.features.navigation.ui.TabDest
 import com.example.stormpilot.ui.theme.extendedColors
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.roundToInt
 
 private const val SelectionAnimationMillis = 240
@@ -75,9 +71,6 @@ private val SelectionInset = 6.dp
 private val TabBarInset = 8.dp
 private val MinTabWidth = 44.dp
 private val ActiveTabExtraWidth = 66.dp
-private val GlassRim = Brush.verticalGradient(
-    listOf(Color.LightGray.copy(alpha = 0.3f), Color.Gray.copy(alpha = 0.3f)),
-)
 
 @Composable
 fun FloatingNavBar(
@@ -92,26 +85,13 @@ fun FloatingNavBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.extendedColors
-    val surface = MaterialTheme.colorScheme.surfaceContainerLowest
-    val glassFill = Brush.verticalGradient(
-        listOf(surface.copy(alpha = 0.65f), surface.copy(alpha = 0.40f)),
-    )
-    val glassStyle = HazeStyle(
-        backgroundColor = surface,
-        tint = HazeTint(Color.Transparent),
-        blurRadius = 20.dp,
-        noiseFactor = 0f,
-        fallbackTint = HazeTint(surface.copy(alpha = 0.78f)),
-    )
     val glass = Modifier
         .coloredShadow(
             color = colors.navigation.floatingControlShadow,
             blurRadius = 6.dp,
             spread = 1.dp,
         )
-        .clip(CircleShape)
-        .hazeEffect(navBackdrop, style = glassStyle)
-        .background(glassFill)
+        .frostedGlass(navBackdrop, CircleShape)
 
     Row(
         modifier = modifier.padding(bottom = 14.dp),
@@ -121,7 +101,7 @@ fun FloatingNavBar(
         FloatingTabBar(
             tabs = tabs,
             currentRoute = currentRoute,
-            glass = glass.border(1.dp, GlassRim, CircleShape),
+            glass = glass.border(1.dp, frostedGlassRim(), CircleShape),
             onTabSelected = onTabSelected,
             modifier = Modifier.weight(1f),
         )
@@ -198,11 +178,7 @@ private fun FloatingTabBar(
             if (activeIndex == index) 1f else 0f
         }
     }
-    val pillColor = if (isAppInDarkMode()) {
-        MaterialTheme.colorScheme.outlineVariant
-    } else {
-        MaterialTheme.extendedColors.navigation.selectedPillContainer
-    }
+    val pillColor = MaterialTheme.colorScheme.outlineVariant
     Box(modifier = modifier.selectableGroup()) {
         Box(modifier = Modifier.matchParentSize().then(glass))
         Layout(

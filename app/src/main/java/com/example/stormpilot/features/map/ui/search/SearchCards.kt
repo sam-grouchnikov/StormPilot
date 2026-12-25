@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,7 +33,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.example.stormpilot.features.common.ui.StormAiBolt
 import com.example.stormpilot.features.common.ui.stormAiShortcutBorder
-import com.example.stormpilot.features.common.ui.stormAiShortcutGradient
+import com.example.stormpilot.ui.theme.extendedColors
 
 private const val ShortcutStaggerMillis = 55
 
@@ -79,8 +80,6 @@ private fun AnimatedVisibilityScope.SearchShortcutPill(
     onClick: () -> Unit,
 ) {
     val border = if (isStormAi) stormAiShortcutBorder() else null
-    val iconModifier = if (isStormAi) Modifier.stormAiShortcutGradient() else Modifier
-
     val entranceDelay = entranceIndex * ShortcutStaggerMillis
     Surface(
         onClick = onClick,
@@ -109,7 +108,16 @@ private fun AnimatedVisibilityScope.SearchShortcutPill(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp).then(iconModifier))
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = if (isStormAi) {
+                    MaterialTheme.extendedColors.search.stormAiGradientStart
+                } else {
+                    LocalContentColor.current
+                },
+            )
             Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     }

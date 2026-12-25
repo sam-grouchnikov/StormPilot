@@ -294,7 +294,7 @@ private val LightExtendedColors = ExtendedColors(
         vibrantSecondary = Color(0xFF744EBD),
         vibrantAccent = Color(0xFF466E2B),
         tonalOutlineVariant = Color(0xFF625A77),
-        avatarOutline = Color(0xFF1B6793),
+        avatarOutline = Color(0xFF219CDE),
     ),
     navigation = ExtendedNavigationColors(
         barSurface = Color(0xFFF0EFF8),
@@ -362,9 +362,9 @@ private val LightExtendedColors = ExtendedColors(
         outlookHighContent = Color(0xFF76306A),
     ),
     search = ExtendedSearchColors(
-        stormAiGradientStart = Color(0xFF4B55C6),
-        stormAiGradientEnd = Color(0xFF8528BF),
-        stormAiOutline = Color(0xFF623ABF),
+        stormAiGradientStart = Color(0xFF6F77FF),
+        stormAiGradientEnd = Color(0xFF9530D3),
+        stormAiOutline = Color(0xFF7144DA),
         gasContainer = Color(0xFFFDF0E6),
         gasOutline = Color(0xFFD4854A),
         gasContent = Color(0xFF7B420F),

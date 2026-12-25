@@ -49,6 +49,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.stormpilot.core.isAppInDarkMode
 import com.example.stormpilot.ui.theme.extendedColors
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 private object StormAiChatMotion : MotionScheme by MotionScheme.standard() {
     override fun <T> defaultSpatialSpec() = tween<T>(
@@ -68,8 +71,9 @@ private val HaloSpace = 26.dp
 @Composable
 internal fun StormAiChatSheet(
     visible: Boolean,
+    hasMessages: Boolean,
     onDismiss: () -> Unit,
-    content: @Composable () -> Unit,
+    content: @Composable (HazeState) -> Unit,
 ) {
     var keepMounted by remember { mutableStateOf(false) }
     if (!visible && !keepMounted) return
@@ -79,6 +83,7 @@ internal fun StormAiChatSheet(
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
     var sheetHeight by remember { mutableIntStateOf(0) }
+    val chatBackdrop = rememberHazeState()
 
     LaunchedEffect(visible) {
         if (visible) {
@@ -178,7 +183,29 @@ internal fun StormAiChatSheet(
                             ),
                         ),
                     ) {
-                        content()
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .hazeSource(chatBackdrop)
+                                .drawWithCache {
+                                    val horizon = if (!hasMessages) {
+                                        Brush.radialGradient(
+                                            0f to colors.glowStop1.copy(alpha = 0.22f),
+                                            0.55f to colors.glowStop2.copy(alpha = 0.10f),
+                                            1f to Color.Transparent,
+                                            center = Offset(size.width * 0.77f, size.height),
+                                            radius = (size.maxDimension * 0.85f).coerceAtLeast(1f),
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                    onDrawBehind {
+                                        drawRect(sheetColor)
+                                        if (horizon != null) drawRect(horizon)
+                                    }
+                                },
+                        )
+                        content(chatBackdrop)
                     }
                 }
             }

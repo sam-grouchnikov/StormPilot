@@ -164,7 +164,8 @@ internal fun AskStormAiButton(onClick: () -> Unit) {
         Icon(
             imageVector = StormAiWand,
             contentDescription = null,
-            modifier = Modifier.size(24.dp).stormAiShortcutGradient(),
+            tint = MaterialTheme.extendedColors.search.stormAiGradientStart,
+            modifier = Modifier.size(24.dp),
         )
         Text(
             text = "Ask StormAI",

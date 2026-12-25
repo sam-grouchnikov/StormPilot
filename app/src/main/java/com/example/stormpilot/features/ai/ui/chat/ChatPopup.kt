@@ -41,6 +41,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicNone
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -57,7 +59,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,9 +73,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -90,13 +90,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.stormpilot.features.common.ui.StormAiBolt
-import com.example.stormpilot.features.common.ui.stormAiShortcutGradient
 import com.example.stormpilot.core.StormAiAction
 import com.example.stormpilot.core.isAppInDarkMode
+import com.example.stormpilot.features.common.ui.StormAiBolt
+import com.example.stormpilot.features.common.ui.frostedGlass
+import com.example.stormpilot.features.common.ui.frostedGlassRim
 import com.example.stormpilot.features.navigation.ui.components.rememberStormAiVoiceInput
 import com.example.stormpilot.features.shared.viewmodels.GenAIViewModel
 import com.example.stormpilot.ui.theme.extendedColors
+import dev.chrisbanes.haze.HazeState
 import java.time.LocalTime
 import kotlinx.coroutines.launch
 
@@ -140,13 +142,21 @@ fun ChatPopup(
         pendingCameraPhoto = null
     }
 
-    StormAiChatSheet(visible = visible, onDismiss = onDismiss) {
+    val messages = viewModel.chatMessages
+    val initialMessageLoadingStates = remember(viewModel, visible) {
+        messages.associate { it.id to it.isLoading }
+    }
+    val hasMessages = messages.isNotEmpty()
+    StormAiChatSheet(
+        visible = visible,
+        hasMessages = hasMessages,
+        onDismiss = onDismiss,
+    ) { chatBackdrop ->
         val coroutineScope = rememberCoroutineScope()
         val focusManager = LocalFocusManager.current
         val listState = rememberLazyListState()
         var inputText by rememberSaveable { mutableStateOf("") }
         var mode by rememberSaveable { mutableStateOf(ChatMode.Info) }
-        val messages = viewModel.chatMessages
         var showClearConfirmation by remember { mutableStateOf(false) }
 
         fun send(prompt: String) {
@@ -167,27 +177,10 @@ fun ChatPopup(
             if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex)
         }
 
-        val palette = MaterialTheme.extendedColors.stormAi
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (messages.isEmpty()) {
-                        Modifier.drawWithCache {
-                            val horizon = Brush.radialGradient(
-                                0f to palette.glowStop1.copy(alpha = 0.22f),
-                                0.55f to palette.glowStop2.copy(alpha = 0.10f),
-                                1f to Color.Transparent,
-                                center = Offset(size.width * 0.77f, size.height),
-                                radius = size.maxDimension * 0.85f,
-                            )
-                            onDrawBehind { drawRect(horizon) }
-                        }
-                    } else {
-                        Modifier
-                    },
-                )
-                .padding(horizontal = 22.dp)
+                .padding(horizontal = 18.dp)
                 .padding(top = 12.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -198,7 +191,8 @@ fun ChatPopup(
                 Icon(
                     imageVector = StormAiBolt,
                     contentDescription = null,
-                    modifier = Modifier.size(26.dp).stormAiShortcutGradient(),
+                    modifier = Modifier.size(26.dp),
+                    tint = MaterialTheme.extendedColors.search.stormAiGradientStart,
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
@@ -209,7 +203,7 @@ fun ChatPopup(
                 )
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(32.dp),
                     colors = IconButtonDefaults.iconButtonColors(
                         containerColor = Color.Transparent,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -230,12 +224,14 @@ fun ChatPopup(
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(end = 4.dp, top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(items = messages, key = { it.id }) { message ->
                         ChatBubble(
                             message = message,
+                            animateEntrance = visible && message.id !in initialMessageLoadingStates,
+                            animateReply = visible && initialMessageLoadingStates[message.id] != false,
                             onAnimatedContentChanged = {
                                 if (messages.lastOrNull()?.id == message.id) {
                                     coroutineScope.launch {
@@ -258,9 +254,11 @@ fun ChatPopup(
                 Spacer(Modifier.height(12.dp))
             }
 
-            ChatModeSelector(selected = mode, onSelect = { mode = it })
+            ChatModeSelector(backdrop = chatBackdrop, selected = mode, onSelect = { mode = it })
             Spacer(Modifier.height(14.dp))
             ChatComposer(
+                backdrop = chatBackdrop,
+                hasMessages = hasMessages,
                 text = inputText,
                 onTextChange = { inputText = it },
                 mode = mode,
@@ -365,9 +363,10 @@ private fun EmptyChatState(username: String) {
 }
 
 @Composable
-private fun ChatModeSelector(selected: ChatMode, onSelect: (ChatMode) -> Unit) {
+private fun ChatModeSelector(backdrop: HazeState, selected: ChatMode, onSelect: (ChatMode) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val selectedPillColor = if (isAppInDarkMode()) {
+    val darkMode = isAppInDarkMode()
+    val selectedPillColor = if (darkMode) {
         colors.primaryContainer
     } else {
         lerp(colors.primaryContainer, MaterialTheme.extendedColors.theme.vibrantPrimary, 0.2f)
@@ -382,9 +381,9 @@ private fun ChatModeSelector(selected: ChatMode, onSelect: (ChatMode) -> Unit) {
     val optionHeight = 34.dp
     Box(
         modifier = Modifier
-            .clip(CircleShape)
-            .background(colors.surfaceContainerHigh)
-            .border(1.dp, colors.outlineVariant.copy(alpha = 0.65f), CircleShape)
+            .shadow(if (darkMode) 6.dp else 0.dp, CircleShape, clip = false)
+            .frostedGlass(backdrop, CircleShape)
+            .border(1.dp, frostedGlassRim(), CircleShape)
             .padding(3.dp)
             .selectableGroup(),
     ) {
@@ -422,6 +421,8 @@ private fun ChatModeSelector(selected: ChatMode, onSelect: (ChatMode) -> Unit) {
 
 @Composable
 private fun ChatComposer(
+    backdrop: HazeState,
+    hasMessages: Boolean,
     text: String,
     onTextChange: (String) -> Unit,
     mode: ChatMode,
@@ -434,14 +435,24 @@ private fun ChatComposer(
     onSend: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val sendColor = if (isAppInDarkMode()) colors.primary else MaterialTheme.extendedColors.theme.vibrantPrimary
+    val darkMode = isAppInDarkMode()
+    val lighterSurface = if (darkMode) colors.surfaceContainer else colors.surfaceContainerLowest
+    val surfaceTintAlpha by animateFloatAsState(
+        targetValue = if (hasMessages) 0.75f else 0f,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "Chat composer surface tint",
+    )
+    val sendColor = if (darkMode) colors.primary else MaterialTheme.extendedColors.theme.vibrantPrimary
     val textStyle = MaterialTheme.typography.bodyLarge
+    val shape = RoundedCornerShape(26.dp)
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = colors.surfaceContainer.copy(alpha = 0.80f),
-        border = BorderStroke(1.dp, colors.outlineVariant),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(if (darkMode) 6.dp else 0.dp, shape, clip = false)
+            .frostedGlass(backdrop, shape)
+            .drawBehind { drawRect(lighterSurface.copy(alpha = surfaceTintAlpha)) }
+            .border(1.dp, frostedGlassRim(), shape),
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             if (photos.isNotEmpty()) {
@@ -478,16 +489,16 @@ private fun ChatComposer(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ChatOptionsMenu(onMenuAction)
+                ChatOptionsMenu(backdrop, onMenuAction)
                 Spacer(Modifier.weight(1f))
                 IconButton(
                     onClick = onMicClick,
                     interactionSource = micInteractions,
                 ) {
                     Icon(
-                        imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                        imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Outlined.MicNone,
                         contentDescription = if (isRecording) "Stop recording" else "Record a voice message",
-                        tint = if (isRecording) colors.error else colors.onSurface,
+                        tint = if (isRecording) colors.error else colors.onSurfaceVariant,
                     )
                 }
                 FilledIconButton(
@@ -497,7 +508,7 @@ private fun ChatComposer(
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = sendColor,
                         contentColor = colors.onPrimary,
-                        disabledContainerColor = colors.surfaceContainerHighest,
+                        disabledContainerColor = colors.onSurface.copy(alpha = 0.10f),
                         disabledContentColor = colors.onSurfaceVariant,
                     ),
                 ) {
@@ -509,10 +520,9 @@ private fun ChatComposer(
 }
 
 @Composable
-private fun ChatOptionsMenu(onSelect: (ChatMenuAction) -> Unit) {
+private fun ChatOptionsMenu(backdrop: HazeState, onSelect: (ChatMenuAction) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val darkMode = isAppInDarkMode()
-    val chatSurface = colors.surfaceContainer
+    val shape = RoundedCornerShape(24.dp)
     var expanded by remember { mutableStateOf(false) }
     val openProgress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
@@ -548,12 +558,14 @@ private fun ChatOptionsMenu(onSelect: (ChatMenuAction) -> Unit) {
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.widthIn(min = 176.dp),
-            shape = RoundedCornerShape(24.dp),
-            containerColor = if (darkMode) lerp(chatSurface, colors.scrim, 0.25f) else chatSurface,
+            modifier = Modifier
+                .widthIn(min = 176.dp)
+                .frostedGlass(backdrop, shape),
+            shape = shape,
+            containerColor = Color.Transparent,
             tonalElevation = 0.dp,
-            shadowElevation = if (darkMode) 8.dp else 0.dp,
-            border = if (darkMode) null else BorderStroke(1.dp, Color.LightGray),
+            shadowElevation = if (isAppInDarkMode()) 6.dp else 0.dp,
+            border = BorderStroke(1.dp, frostedGlassRim()),
         ) {
             ChatMenuAction.entries.forEach { action ->
                 DropdownMenuItem(

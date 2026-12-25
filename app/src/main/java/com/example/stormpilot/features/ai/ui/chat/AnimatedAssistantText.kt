@@ -33,14 +33,17 @@ import kotlin.math.ceil
 private val LineRevealEasing = CubicBezierEasing(0.30f, 0f, 0.25f, 1f)
 
 @Composable
-internal fun AnimatedAssistantText(text: String, onLineShown: () -> Unit) {
+internal fun AnimatedAssistantText(text: String, animate: Boolean, onLineShown: () -> Unit) {
     val message = remember(text) { AnnotatedString(text.trim()) }
     val textColor = MaterialTheme.colorScheme.onSurface
     val style = MaterialTheme.typography.bodyMedium.copy(color = textColor)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val reveal = remember(message) { Animatable(0f) }
-    var finished by rememberSaveable(text) { mutableStateOf(false) }
+    var started by rememberSaveable(text) { mutableStateOf(false) }
+    val revealOnMount = remember(text) { !started }
+    val shouldReveal = animate && revealOnMount
+    var finished by remember(text) { mutableStateOf(false) }
     val lineShown by rememberUpdatedState(onLineShown)
 
     BoxWithConstraints {
@@ -56,8 +59,9 @@ internal fun AnimatedAssistantText(text: String, onLineShown: () -> Unit) {
             derivedStateOf { reveal.value.toInt().coerceIn(0, lineCount - 1) }
         }
 
-        LaunchedEffect(message, lineCount) {
-            if (finished) return@LaunchedEffect
+        LaunchedEffect(message, lineCount, shouldReveal) {
+            if (!shouldReveal || finished) return@LaunchedEffect
+            started = true
             reveal.snapTo(0f)
             val lineDuration = (5300 / lineCount).coerceIn(120, 375)
             repeat(lineCount) { line ->
@@ -67,7 +71,8 @@ internal fun AnimatedAssistantText(text: String, onLineShown: () -> Unit) {
             finished = true
         }
 
-        val visibleHeight = if (finished) {
+        val showFullText = !shouldReveal || finished
+        val visibleHeight = if (showFullText) {
             textLayout.size.height
         } else {
             ceil(textLayout.getLineBottom(activeLine)).toInt()
@@ -88,7 +93,7 @@ internal fun AnimatedAssistantText(text: String, onLineShown: () -> Unit) {
                 )
                 .semantics { this.text = message }
                 .drawBehind {
-                    if (finished) {
+                    if (showFullText) {
                         drawText(textLayout)
                         return@drawBehind
                     }

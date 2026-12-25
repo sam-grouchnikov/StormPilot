@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -24,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.stormpilot.core.isAppInDarkMode
 import com.example.stormpilot.features.common.ui.StormAiBolt
+import com.example.stormpilot.ui.theme.extendedColors
 
 private val LoadingBoltSize = 28.dp
 private val BoltGray = Color(0xFF77777E)
@@ -31,6 +33,7 @@ private val BoltGray = Color(0xFF77777E)
 @Composable
 fun ThinkingIndicator() {
     val darkMode = isAppInDarkMode()
+    val boltColor = MaterialTheme.extendedColors.search.stormAiGradientStart
     val bolt = rememberVectorPainter(StormAiBolt)
     val transition = rememberInfiniteTransition(label = "StormAI is thinking")
     val pulse by transition.animateFloat(
@@ -56,7 +59,6 @@ fun ThinkingIndicator() {
         translate(left = (size.width - diameter) / 2f, top = (size.height - diameter) / 2f) {
             with(bolt) {
                 if (!darkMode) {
-                    // Keep the white peak defined against the light chat surface.
                     val outline = 0.55.dp.toPx()
                     for ((x, y) in LightBoltOutline) {
                         translate(x * outline, y * outline) {
@@ -64,7 +66,7 @@ fun ThinkingIndicator() {
                         }
                     }
                 }
-                draw(glyphSize, colorFilter = ColorFilter.tint(lerp(BoltGray, Color.White, pulse)))
+                draw(glyphSize, colorFilter = ColorFilter.tint(lerp(BoltGray, boltColor, pulse)))
             }
         }
     }

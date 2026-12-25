@@ -52,8 +52,7 @@ internal fun StormAiGreetingIcon(modifier: Modifier = Modifier) {
             val glyphs = if (darkMode) {
                 StormGlyphDrawing(colors.glowStop1, colors.glowStop2, colors.glowStop3)
             } else {
-                StormGlyphDrawing(Color(0xFF246BDD), Color(0xFF7845D6), Color(0xFFD52CB7))
-            }
+                StormGlyphDrawing(Color(0xFF4A8CF8), Color(0xFF945FF5), Color(0xFFF64BD7))            }
             val drawingScale = size.minDimension / DrawingSize
             onDrawBehind {
                 val step = cycle.toInt()

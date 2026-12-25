@@ -22,7 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +41,8 @@ data class ChatMessage(
 @Composable
 fun ChatBubble(
     message: ChatMessage,
+    animateEntrance: Boolean = true,
+    animateReply: Boolean = true,
     onAnimatedContentChanged: () -> Unit
 ) {
     val isUser = message.isUser
@@ -53,7 +55,7 @@ fun ChatBubble(
         label = "Chat bubble background",
     )
 
-    var visible by remember(message.id) { mutableStateOf(false) }
+    var visible by rememberSaveable(message.id) { mutableStateOf(!animateEntrance) }
 
     LaunchedEffect(message.id) {
         visible = true
@@ -100,6 +102,7 @@ fun ChatBubble(
                     }
                     else -> AnimatedAssistantText(
                         text = message.text.orEmpty(),
+                        animate = animateReply,
                         onLineShown = onAnimatedContentChanged,
                     )
                 }
