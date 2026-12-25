@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.Restaurant
@@ -31,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.example.stormpilot.features.common.ui.StormAiBolt
 import com.example.stormpilot.features.common.ui.stormAiShortcutBorder
 import com.example.stormpilot.features.common.ui.stormAiShortcutGradient
 
@@ -51,7 +51,7 @@ internal fun AnimatedVisibilityScope.SearchShortcutRow(
     ) {
         SearchShortcutPill(
             label = "Ask StormAI",
-            icon = Icons.Rounded.AutoAwesome,
+            icon = StormAiBolt,
             containerColor = containerColor,
             entranceIndex = 0,
             isStormAi = true,

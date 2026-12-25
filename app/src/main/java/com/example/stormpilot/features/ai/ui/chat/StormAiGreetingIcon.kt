@@ -23,11 +23,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import com.example.stormpilot.core.isAppInDarkMode
 import com.example.stormpilot.ui.theme.extendedColors
 import kotlin.math.PI
 import kotlin.math.sin
 
-private const val GlyphMillis = 1_800
+private const val GlyphMillis = 1_130
 private const val SwitchMillis = 510
 private const val DrawingSize = 88f
 
@@ -36,6 +37,7 @@ private enum class StormGlyph { Radar, Cloud, Lightning, Sparkle }
 @Composable
 internal fun StormAiGreetingIcon(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.extendedColors.stormAi
+    val darkMode = isAppInDarkMode()
     val glyphCount = StormGlyph.entries.size
     val transition = rememberInfiniteTransition(label = "StormAI greeting")
     val cycle by transition.animateFloat(
@@ -47,7 +49,11 @@ internal fun StormAiGreetingIcon(modifier: Modifier = Modifier) {
 
     Box(
         modifier.drawWithCache {
-            val glyphs = StormGlyphDrawing(colors.glowStop1, colors.glowStop2, colors.glowStop3)
+            val glyphs = if (darkMode) {
+                StormGlyphDrawing(colors.glowStop1, colors.glowStop2, colors.glowStop3)
+            } else {
+                StormGlyphDrawing(Color(0xFF246BDD), Color(0xFF7845D6), Color(0xFFD52CB7))
+            }
             val drawingScale = size.minDimension / DrawingSize
             onDrawBehind {
                 val step = cycle.toInt()

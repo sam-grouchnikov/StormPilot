@@ -29,7 +29,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
@@ -59,6 +58,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import com.example.stormpilot.core.isAppInDarkMode
+import com.example.stormpilot.features.common.ui.stormAiShortcutBorder
 import com.example.stormpilot.features.common.ui.stormAiShortcutBrush
 import com.example.stormpilot.features.common.ui.stormAiShortcutGradient
 import com.example.stormpilot.features.navigation.ui.TabDest
@@ -148,7 +148,7 @@ private fun StormAiMicButton(
         modifier = Modifier
             .size(ControlSize)
             .then(glass)
-            .border(2.dp, stormAiShortcutBrush(), CircleShape)
+            .border(stormAiShortcutBorder(), CircleShape)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,

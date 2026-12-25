@@ -1,5 +1,7 @@
 package com.example.stormpilot.features.ai.ui.chat
 
+import android.graphics.ComposeShader
+import android.graphics.PorterDuff
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
@@ -32,15 +34,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.stormpilot.core.isAppInDarkMode
 import com.example.stormpilot.ui.theme.extendedColors
 
 private object StormAiChatMotion : MotionScheme by MotionScheme.standard() {
@@ -86,7 +93,9 @@ internal fun StormAiChatSheet(
         }
     }
 
-    val colors = MaterialTheme.extendedColors.stormAi
+    val palette = MaterialTheme.extendedColors
+    val colors = palette.stormAi
+    val darkMode = isAppInDarkMode()
     MaterialTheme(motionScheme = StormAiChatMotion) {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
@@ -107,10 +116,19 @@ internal fun StormAiChatSheet(
         ) {
             val dialogView = LocalView.current
             val sheetColor = MaterialTheme.colorScheme.surfaceContainerLowest
-            val border = Brush.verticalGradient(
-                colors = listOf(colors.glowStop2.copy(alpha = 0.82f), sheetColor),
-                endY = with(LocalDensity.current) { 72.dp.toPx() },
-            )
+            val border = with(LocalDensity.current) {
+                if (darkMode) {
+                    Brush.verticalGradient(
+                        colors = listOf(colors.glowStop2.copy(alpha = 0.42f), sheetColor),
+                        endY = 72.dp.toPx(),
+                    )
+                } else {
+                    lightSheetBorder(
+                        colors = listOf(colors.aiOutlineBlue, palette.theme.vibrantPrimary, colors.aiOutlinePink),
+                        fadeHeight = 96.dp.toPx(),
+                    )
+                }
+            }
 
             Box(
                 modifier = Modifier
@@ -151,7 +169,7 @@ internal fun StormAiChatSheet(
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                     color = sheetColor,
                     shadowElevation = 12.dp,
-                    border = BorderStroke(2.dp, border),
+                    border = BorderStroke(if (darkMode) 2.dp else 3.dp, border),
                 ) {
                     Box(
                         modifier = Modifier.windowInsetsPadding(
@@ -165,6 +183,19 @@ internal fun StormAiChatSheet(
                 }
             }
         }
+    }
+}
+
+private fun lightSheetBorder(colors: List<Color>, fadeHeight: Float): Brush = object : ShaderBrush() {
+    override fun createShader(size: Size): Shader {
+        val edge = LinearGradientShader(Offset.Zero, Offset(size.width, 0f), colors)
+        val fade = LinearGradientShader(
+            from = Offset.Zero,
+            to = Offset(0f, fadeHeight),
+            colors = listOf(Color.Black, Color.Black, Color.Transparent),
+            colorStops = listOf(0f, 0.16f, 1f),
+        )
+        return ComposeShader(edge, fade, PorterDuff.Mode.DST_IN)
     }
 }
 

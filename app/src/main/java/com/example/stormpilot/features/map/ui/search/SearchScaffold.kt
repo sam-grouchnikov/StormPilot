@@ -106,6 +106,7 @@ fun SearchScaffold(
     searchResults: List<PhotonFeature>,
     recentSearches: List<PhotonFeature>,
     isSearching: Boolean,
+    searchMessage: String?,
     onQueryChange: (String) -> Unit,
     onActiveChange: (Boolean) -> Unit,
     onSearchSubmit: () -> Unit,
@@ -426,6 +427,16 @@ fun SearchScaffold(
                         contentPadding = PaddingValues(top = 10.dp, start = 8.dp, end = 8.dp, bottom = 18.dp),
                         verticalArrangement = Arrangement.spacedBy(13.dp),
                     ) {
+                        searchMessage?.let { message ->
+                            item {
+                                Text(
+                                    text = message,
+                                    modifier = Modifier.padding(12.dp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
                         items(recentResults) { result ->
                             SearchResultListItem(
                                 result = result,

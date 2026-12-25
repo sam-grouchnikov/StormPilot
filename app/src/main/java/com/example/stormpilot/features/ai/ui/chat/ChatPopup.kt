@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -66,6 +68,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +89,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.stormpilot.features.common.ui.StormAiBolt
+import com.example.stormpilot.features.common.ui.stormAiShortcutGradient
 import com.example.stormpilot.core.StormAiAction
 import com.example.stormpilot.core.isAppInDarkMode
 import com.example.stormpilot.features.navigation.ui.components.rememberStormAiVoiceInput
@@ -181,22 +187,39 @@ fun ChatPopup(
                         Modifier
                     },
                 )
-                .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 12.dp),
+                .padding(horizontal = 22.dp)
+                .padding(top = 12.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+                modifier = Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Icon(
+                    imageVector = StormAiBolt,
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp).stormAiShortcutGradient(),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = "StormAI",
-                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close chat")
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(48.dp),
+                    colors = IconButtonDefaults.iconButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                ) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Close chat",
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
 
@@ -215,7 +238,18 @@ fun ChatPopup(
                             message = message,
                             onAnimatedContentChanged = {
                                 if (messages.lastOrNull()?.id == message.id) {
-                                    coroutineScope.launch { listState.animateScrollToItem(messages.lastIndex) }
+                                    coroutineScope.launch {
+                                        withFrameNanos { }
+                                        if (messages.lastOrNull()?.id != message.id) return@launch
+                                        val layout = listState.layoutInfo
+                                        val item = layout.visibleItemsInfo.lastOrNull { it.key == message.id }
+                                        if (item == null) {
+                                            listState.animateScrollToItem(messages.lastIndex)
+                                        } else {
+                                            val overflow = item.offset + item.size - layout.viewportEndOffset
+                                            if (overflow > 0) listState.scrollBy(overflow.toFloat())
+                                        }
+                                    }
                                 }
                             },
                         )
@@ -225,7 +259,7 @@ fun ChatPopup(
             }
 
             ChatModeSelector(selected = mode, onSelect = { mode = it })
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             ChatComposer(
                 text = inputText,
                 onTextChange = { inputText = it },
@@ -306,13 +340,11 @@ private fun EmptyChatState(username: String) {
             in 12..17 -> listOf(
                 "Good afternoon!",
                 "Afternoon! Need a hand?",
-                "How's your day going?",
                 "Ready to dive in?"
             ).random()
 
             else -> listOf(
                 "Good evening!",
-                "Evening! Need anything?",
                 "What's on tonight's agenda?",
                 "Winding down or working?"
             ).random()
@@ -335,6 +367,11 @@ private fun EmptyChatState(username: String) {
 @Composable
 private fun ChatModeSelector(selected: ChatMode, onSelect: (ChatMode) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val selectedPillColor = if (isAppInDarkMode()) {
+        colors.primaryContainer
+    } else {
+        lerp(colors.primaryContainer, MaterialTheme.extendedColors.theme.vibrantPrimary, 0.2f)
+    }
     val routeProgress by animateFloatAsState(
         targetValue = if (selected == ChatMode.Route) 1f else 0f,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
@@ -355,7 +392,7 @@ private fun ChatModeSelector(selected: ChatMode, onSelect: (ChatMode) -> Unit) {
             Modifier.align(Alignment.CenterStart)
                 .offset(x = optionWidth * routeProgress)
                 .size(width = optionWidth, height = optionHeight)
-                .background(colors.primaryContainer, CircleShape),
+                .background(selectedPillColor, CircleShape),
         )
         Row {
             ChatMode.entries.forEach { mode ->
@@ -397,23 +434,18 @@ private fun ChatComposer(
     onSend: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val sendColor = if (isAppInDarkMode()) colors.primary else MaterialTheme.extendedColors.theme.vibrantPrimary
     val textStyle = MaterialTheme.typography.bodyLarge
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
-        color = colors.surfaceContainer,
+        color = colors.surfaceContainer.copy(alpha = 0.80f),
         border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             if (photos.isNotEmpty()) {
                 ChatPhotoStrip(photos, modifier = Modifier.padding(4.dp), onRemove = onRemovePhoto)
-                Text(
-                    text = "Photos stay in this chat. StormAI receives the message text.",
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
             }
             BasicTextField(
                 value = text,
@@ -463,7 +495,7 @@ private fun ChatComposer(
                     enabled = text.isNotBlank() || photos.isNotEmpty(),
                     shape = RoundedCornerShape(14.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = colors.primary,
+                        containerColor = sendColor,
                         contentColor = colors.onPrimary,
                         disabledContainerColor = colors.surfaceContainerHighest,
                         disabledContentColor = colors.onSurfaceVariant,
@@ -480,7 +512,7 @@ private fun ChatComposer(
 private fun ChatOptionsMenu(onSelect: (ChatMenuAction) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val darkMode = isAppInDarkMode()
-    val chatSurface = colors.surfaceContainerLowest
+    val chatSurface = colors.surfaceContainer
     var expanded by remember { mutableStateOf(false) }
     val openProgress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
@@ -520,7 +552,8 @@ private fun ChatOptionsMenu(onSelect: (ChatMenuAction) -> Unit) {
             shape = RoundedCornerShape(24.dp),
             containerColor = if (darkMode) lerp(chatSurface, colors.scrim, 0.25f) else chatSurface,
             tonalElevation = 0.dp,
-            shadowElevation = if (darkMode) 8.dp else 12.dp,
+            shadowElevation = if (darkMode) 8.dp else 0.dp,
+            border = if (darkMode) null else BorderStroke(1.dp, Color.LightGray),
         ) {
             ChatMenuAction.entries.forEach { action ->
                 DropdownMenuItem(

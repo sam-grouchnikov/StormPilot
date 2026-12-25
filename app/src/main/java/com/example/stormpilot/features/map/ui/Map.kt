@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -125,8 +126,9 @@ fun MapsPage(
     val mapSearchResults by viewModel.mapSearchResults.collectAsStateWithLifecycle()
     val selectedLocation by viewModel.selectedLocation.collectAsStateWithLifecycle()
     val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
+    val searchMessage by viewModel.searchMessage.collectAsStateWithLifecycle()
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
-    var navMode by remember { mutableStateOf(false) }
+    val navMode = uiState.isNavigating
     var navigationCameraTrackingEnabled by remember { mutableStateOf(false) }
     var isProgrammaticCameraUpdate by remember { mutableStateOf(false) }
     var programmaticCameraUpdateGeneration by remember { mutableLongStateOf(0L) }
@@ -208,6 +210,10 @@ fun MapsPage(
                 fusedLocationClient.removeLocationUpdates(callback)
             }
         }
+    }
+
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.stopNavigation() }
     }
 
     var hasInitialLocation by remember { mutableStateOf(false) }
@@ -325,6 +331,12 @@ fun MapsPage(
     }
 
     var active by remember { mutableStateOf(false) }
+    LaunchedEffect(searchMessage, active) {
+        if (!active) {
+            searchMessage?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        }
+    }
+
     var showTripSummary by remember { mutableStateOf(false) }
     var showRadarOverlay by remember { mutableStateOf(false) }
     var showSevereAlertsOverlay by remember { mutableStateOf(false) }
@@ -393,7 +405,6 @@ fun MapsPage(
         focusedSearchResult = highlightedResults.firstOrNull()
         if (highlightedResults.isNotEmpty()) {
             showTripSummary = false
-            navMode = false
             navigationCameraTrackingEnabled = false
         }
     }
@@ -740,14 +751,12 @@ fun MapsPage(
 
             fun onDirClick() {
                 viewModel.requestDirections()
-                navMode = true
                 is2dNavView = false
                 navigationCameraTrackingEnabled = true
             }
 
             fun onSafeDirClick() {
                 viewModel.requestSafeDirections()
-                navMode = true
                 is2dNavView = false
                 navigationCameraTrackingEnabled = true
             }
@@ -755,7 +764,6 @@ fun MapsPage(
 
             fun onClose() {
                 viewModel.clearRoute()
-                navMode = false
                 navigationCameraTrackingEnabled = false
                 showTripSummary = false
             }
@@ -787,7 +795,7 @@ fun MapsPage(
                         remainingDurationSeconds = uiState.remainingDurationSeconds ?: uiState.durationSeconds,
                         modifier = Modifier.fillMaxWidth(),
                         onExitNavigation = {
-                            navMode = false
+                            viewModel.stopNavigation()
                             navigationCameraTrackingEnabled = false
                             scope.launch {
                                 resetCam(cameraState)
@@ -803,7 +811,7 @@ fun MapsPage(
                 NavigationModeHeader(
                     instruction = navigationInstruction(uiState),
                     onExitNavigation = {
-                        navMode = false
+                        viewModel.stopNavigation()
                         navigationCameraTrackingEnabled = false
                         scope.launch {
                             resetCam(cameraState)
@@ -915,11 +923,11 @@ fun MapsPage(
                     searchResults = searchResults,
                     recentSearches = recentSearches,
                     isSearching = isSearching,
+                    searchMessage = searchMessage,
                     onQueryChange = viewModel::onSearchQueryChanged,
                     onActiveChange = { active = it },
                     onSearchSubmit = {
                         viewModel.onSearchSubmitted()
-                        showTripSummary = false
                         active = false
                     },
                     onResultClick = { selected ->

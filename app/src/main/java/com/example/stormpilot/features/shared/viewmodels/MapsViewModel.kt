@@ -12,6 +12,7 @@ import com.example.stormpilot.features.shared.data.location.LocationLookupReposi
 import com.example.stormpilot.features.shared.data.routing.RouteStep
 import com.example.stormpilot.features.shared.data.routing.RoutingParsing
 import com.example.stormpilot.features.shared.data.routing.RoutingRepository
+import com.example.stormpilot.features.shared.data.search.PhotonApiClient
 import com.example.stormpilot.features.shared.data.search.PhotonFeature
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -20,11 +21,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.maplibre.compose.sources.GeoJsonData
@@ -46,6 +45,7 @@ data class MapsUiState(
     val currentStepIndex: Int = 0,
     val userBearingDegrees: Double? = null,
     val navigationBearingDegrees: Double? = null,
+    val isNavigating: Boolean = false,
     val isOffRoute: Boolean = false,
     val isLoadingRoute: Boolean = false,
     val routeError: String? = null,
@@ -66,11 +66,11 @@ data class MapsUiState(
  * Owns map search, routing, alert overlays, and navigation progress state for the map screen.
  */
 @HiltViewModel
-@OptIn(FlowPreview::class)
 class MapsViewModel @Inject constructor(
     private val routingRepository: RoutingRepository,
     private val alertsRepository: AlertsRepository,
     private val locationLookupRepository: LocationLookupRepository,
+    private val photonApiClient: PhotonApiClient,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MapsUiState())
@@ -94,21 +94,27 @@ class MapsViewModel @Inject constructor(
     private val _isSearching = MutableStateFlow(false)
     val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
 
+    private val _searchMessage = MutableStateFlow<String?>(null)
+    val searchMessage: StateFlow<String?> = _searchMessage.asStateFlow()
+
     private var currentRoutePolyline: List<Position> = emptyList()
     private var routeRequestJob: Job? = null
+    private var addressLookupJob: Job? = null
     private var rerouteDebounceJob: Job? = null
     private var routeWarningsJob: Job? = null
     private var alertDetailJob: Job? = null
     private var alertPolygonsJob: Job? = null
     private var latestAlertsGeoJson: String? = null
-    private var latestSearchResultsQuery: String? = null
+    private var searchJob: Job? = null
+    private var showSubmittedSearchResults = false
     private var stormAvoidanceForCurrentTrip = false
     private var useDashboardPlaceholderData = AppSettings.useDashboardPlaceholderData
 
     fun onUserLocationUpdated(position: Position, bearingDegrees: Double? = null) {
         val currentState = _uiState.value
         val normalizedUserBearing = bearingDegrees?.normalizeBearingDegrees()
-        val hasActiveRoute = currentState.destination != null && currentRoutePolyline.isNotEmpty()
+        val hasActiveRoute = currentState.isNavigating &&
+            currentState.destination != null && currentRoutePolyline.isNotEmpty()
         val minRouteDistance = if (hasActiveRoute) {
             minDistanceMetersToPolyline(position, currentRoutePolyline)
         } else {
@@ -144,12 +150,10 @@ class MapsViewModel @Inject constructor(
             return
         }
 
-        if (updatedState.destination != null && currentRoutePolyline.isNotEmpty() && !isOffRoute) {
-            advanceStepProgress(position)
-        }
-
-        if (updatedState.destination != null && currentRoutePolyline.isNotEmpty()) {
-            if (isOffRoute) {
+        if (hasActiveRoute) {
+            if (!isOffRoute) {
+                advanceStepProgress(position)
+            } else if (!updatedState.isLoadingRoute) {
                 scheduleReroute()
             }
         }
@@ -168,14 +172,6 @@ class MapsViewModel @Inject constructor(
                 if (!useDashboardPlaceholderData) {
                     refreshAlertPolygons()
                 }
-            }
-        }
-
-        viewModelScope.launch {
-            _searchQuery
-                .debounce(500)
-                .collect { query ->
-                    runSearch(query)
             }
         }
     }
@@ -206,30 +202,32 @@ class MapsViewModel @Inject constructor(
     }
 
     fun onSearchQueryChanged(query: String) {
-        if (query != _searchQuery.value) {
-            _mapSearchResults.value = emptyList()
-        }
+        if (query == _searchQuery.value) return
+        resetSearchResults()
+        _mapSearchResults.value = emptyList()
         _searchQuery.value = query
-        if (query.isEmpty()) {
-            _searchResults.value = emptyList()
-            _isSearching.value = false
-            latestSearchResultsQuery = null
-        } else if (query.length > 2) {
-            _isSearching.value = true
+        val trimmedQuery = query.trim()
+        if (trimmedQuery.length >= MIN_SEARCH_QUERY_LENGTH) {
+            runSearch(trimmedQuery, debounce = true)
         }
     }
 
     fun onSearchSubmitted() {
         val query = _searchQuery.value.trim()
-        if (query.length <= 2) return
-
-        if (latestSearchResultsQuery != query || _searchResults.value.isEmpty() || _isSearching.value) {
-            runSearch(query)
-        }
+        if (query.length < MIN_SEARCH_QUERY_LENGTH) return
 
         val results = _searchResults.value
+        if (results.isNotEmpty()) {
+            displaySubmittedSearchResults(results)
+        } else {
+            showSubmittedSearchResults = true
+            if (!_isSearching.value) runSearch(query)
+        }
+    }
+
+    private fun displaySubmittedSearchResults(results: List<PhotonFeature>) {
         when {
-            results.isEmpty() -> _mapSearchResults.value = emptyList()
+            results.isEmpty() -> Unit
             results.size == 1 -> onLocationSelected(results.first())
             else -> {
                 rememberSearch(results.first())
@@ -239,11 +237,12 @@ class MapsViewModel @Inject constructor(
     }
 
     fun onLocationSelected(feature: PhotonFeature) {
+        addressLookupJob?.cancel()
+        resetSearchResults()
         rememberSearch(feature)
         _selectedLocation.value = feature
         _mapSearchResults.value = emptyList()
         _searchQuery.value = feature.name
-        _searchResults.value = emptyList()
 
         val featureAddress = listOfNotNull(feature.name, feature.city, feature.state).joinToString(", ")
 
@@ -290,12 +289,14 @@ class MapsViewModel @Inject constructor(
         currentRoutePolyline = emptyList()
         stormAvoidanceForCurrentTrip = false
         routeRequestJob?.cancel()
+        addressLookupJob?.cancel()
         rerouteDebounceJob?.cancel()
         routeWarningsJob?.cancel()
         _selectedLocation.value = null
         _mapSearchResults.value = results
         _uiState.value = _uiState.value.copy(
             destination = null,
+            isNavigating = false,
             routeGeoJson = null,
             routeStart = null,
             routeEnd = null,
@@ -317,22 +318,42 @@ class MapsViewModel @Inject constructor(
         )
     }
 
-    private fun runSearch(query: String) {
-        val trimmedQuery = query.trim()
-        if (trimmedQuery.length <= 2) {
-            _searchResults.value = emptyList()
-            _isSearching.value = false
-            latestSearchResultsQuery = null
-            return
-        }
-
-        val origin = _uiState.value.origin
-        _searchResults.value = sampleSearchResults(trimmedQuery)
-            .withStraightLineDistances(origin)
-            .sortedByClosest()
-        latestSearchResultsQuery = trimmedQuery
-
+    private fun resetSearchResults() {
+        searchJob?.cancel()
+        showSubmittedSearchResults = false
+        _searchResults.value = emptyList()
+        _searchMessage.value = null
         _isSearching.value = false
+    }
+
+    private fun runSearch(query: String, debounce: Boolean = false) {
+        _searchMessage.value = null
+        _isSearching.value = true
+        searchJob = viewModelScope.launch {
+            if (debounce) delay(SEARCH_DEBOUNCE_MS)
+            val results = try {
+                photonApiClient.search(query, locationBias = _uiState.value.origin)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                Log.w("PlaceSearch", "Search failed", error)
+                showSubmittedSearchResults = false
+                _searchMessage.value = "Couldn't load locations. Try again."
+                _isSearching.value = false
+                return@launch
+            }
+            currentCoroutineContext().ensureActive()
+            _searchResults.value = results
+            _isSearching.value = false
+            if (results.isEmpty()) {
+                _searchMessage.value = "No locations found"
+            }
+            if (showSubmittedSearchResults) {
+                showSubmittedSearchResults = false
+                displaySubmittedSearchResults(results)
+            }
+        }
     }
 
     private suspend fun fetchAlerts() {
@@ -351,6 +372,8 @@ class MapsViewModel @Inject constructor(
     }
 
     fun onDestinationSelected(position: Position) {
+        addressLookupJob?.cancel()
+        resetSearchResults()
         _mapSearchResults.value = emptyList()
         _selectedLocation.value = null
         _uiState.value = _uiState.value.copy(
@@ -376,8 +399,9 @@ class MapsViewModel @Inject constructor(
         rerouteDebounceJob?.cancel()
         routeWarningsJob?.cancel()
 
-        viewModelScope.launch {
+        addressLookupJob = viewModelScope.launch {
             val result = fetchAddress(position)
+            currentCoroutineContext().ensureActive()
             _uiState.update { it.copy(address = result) }
         }
 
@@ -455,10 +479,11 @@ class MapsViewModel @Inject constructor(
         warningError: String? = null,
     ) {
         val position = Position(longitude = longitude, latitude = latitude)
+        addressLookupJob?.cancel()
+        resetSearchResults()
         _mapSearchResults.value = emptyList()
         _selectedLocation.value = null
         _searchQuery.value = label
-        _searchResults.value = emptyList()
 
         currentRoutePolyline = emptyList()
         stormAvoidanceForCurrentTrip = false
@@ -562,12 +587,19 @@ class MapsViewModel @Inject constructor(
     }
 
     fun requestDirections() {
+        _uiState.update { it.copy(isNavigating = true) }
         requestRoute()
     }
 
     fun requestSafeDirections() {
         stormAvoidanceForCurrentTrip = true
-        requestRoute()
+        requestDirections()
+    }
+
+    fun stopNavigation() {
+        if (!_uiState.value.isNavigating) return
+        rerouteDebounceJob?.cancel()
+        _uiState.update { it.copy(isNavigating = false, isOffRoute = false) }
     }
 
     fun clearRoute() {
@@ -576,10 +608,12 @@ class MapsViewModel @Inject constructor(
         currentRoutePolyline = emptyList()
         stormAvoidanceForCurrentTrip = false
         routeRequestJob?.cancel()
+        addressLookupJob?.cancel()
         rerouteDebounceJob?.cancel()
         routeWarningsJob?.cancel()
         _uiState.value = _uiState.value.copy(
             destination = null,
+            isNavigating = false,
             routeGeoJson = null,
             routeStart = null,
             routeEnd = null,
@@ -626,12 +660,14 @@ class MapsViewModel @Inject constructor(
                 routeWarningError = null,
                 stormRouteAlertMessage = null,
             )
-            routingRepository.fetchRouteSelection(
+            val result = routingRepository.fetchRouteSelection(
                 origin = origin,
                 destination = destination,
                 avoidStorms = shouldAvoidStorms(),
                 includeWarnings = true,
             )
+            currentCoroutineContext().ensureActive()
+            result
                 .onSuccess { selection ->
                     val route = selection.route
                     currentRoutePolyline = route.polyline
@@ -822,6 +858,8 @@ class MapsViewModel @Inject constructor(
         private const val REROUTE_DEBOUNCE_MS = 1_500L
         private const val MAX_MAP_SEARCH_RESULTS = 5
         private const val MAX_RECENT_SEARCHES = 3
+        private const val MIN_SEARCH_QUERY_LENGTH = 3
+        private const val SEARCH_DEBOUNCE_MS = 500L
         private const val EMPTY_FEATURE_COLLECTION = """{"type":"FeatureCollection","features":[]}"""
         private const val DESTINATION_IN_WARNING_MESSAGE =
             "Destination is inside a storm warning polygon. This route enters the warning area to reach it."
@@ -888,44 +926,6 @@ private fun minDistanceMetersToPolyline(point: Position, polyline: List<Position
         distancePointToSegmentMeters(point, segment[0], segment[1])
     }
 }
-
-private fun sampleSearchResults(query: String): List<PhotonFeature> {
-    val downtown = PhotonFeature(
-        name = "$query · Center City",
-        city = "Philadelphia",
-        state = "Pennsylvania",
-        country = "United States",
-        geometry = Position(longitude = -75.1638, latitude = 39.9524),
-        address = "1400 John F Kennedy Blvd",
-    )
-    return listOf(
-        downtown,
-        downtown.copy(
-            name = "$query · Old City",
-            geometry = Position(longitude = -75.1500, latitude = 39.9496),
-            address = "520 Chestnut St",
-        ),
-        downtown.copy(
-            name = "$query · Fairmount",
-            geometry = Position(longitude = -75.1807, latitude = 39.9656),
-            address = "2600 Benjamin Franklin Pkwy",
-        ),
-    )
-}
-
-private fun List<PhotonFeature>.withStraightLineDistances(origin: Position?): List<PhotonFeature> {
-    if (origin == null) return this
-    return map { feature ->
-        feature.copy(straightLineDistanceMeters = haversineMeters(origin, feature.geometry))
-    }
-}
-
-private fun List<PhotonFeature>.sortedByClosest(): List<PhotonFeature> =
-    sortedWith(
-        compareBy<PhotonFeature> {
-            it.driveDistanceMeters ?: it.straightLineDistanceMeters ?: Double.MAX_VALUE
-        }.thenBy { it.name }
-    )
 
 private fun distancePointToSegmentMeters(point: Position, start: Position, end: Position): Double {
     val lat0 = Math.toRadians(point.latitude)

@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -92,9 +93,9 @@ internal fun ChatPhotoStrip(
                 if (onRemove != null) {
                     FilledIconButton(
                         onClick = { onRemove(photo) },
-                        modifier = Modifier.align(Alignment.TopEnd).size(36.dp),
+                        modifier = Modifier.padding(end = 4.dp, top = 4.dp).align(Alignment.TopEnd).size(16.dp),
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Remove photo", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Remove photo", modifier = Modifier.size(14.dp))
                     }
                 }
             }
