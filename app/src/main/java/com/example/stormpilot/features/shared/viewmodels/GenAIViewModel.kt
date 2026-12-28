@@ -2,18 +2,26 @@ package com.example.stormpilot.features.shared.viewmodels
 
 import android.net.Uri
 import android.util.Log
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.stormpilot.core.StormAiAction
+import com.example.stormpilot.core.StormAiMode
 import com.example.stormpilot.core.StormAiRepository
 import com.example.stormpilot.features.ai.ui.chat.ChatMessage
+import com.example.stormpilot.features.shared.data.api.AssistantChatRequest
+import com.example.stormpilot.features.shared.data.api.AssistantChatRole
+import com.example.stormpilot.features.shared.data.api.AssistantChatTurn
 import com.example.stormpilot.features.shared.data.location.LocationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -26,90 +34,53 @@ class GenAIViewModel @Inject constructor(
 ) : ViewModel() {
 
     val chatMessages = mutableStateListOf<ChatMessage>()
+    var chatMode by mutableStateOf(StormAiMode.INFO)
+        private set
+    private val completedTurns = ArrayDeque<AssistantChatTurn>()
+    private var activeRequestId by mutableStateOf<Long?>(null)
+    private var activeRequest: Job? = null
+    val isSending: Boolean get() = activeRequestId != null
 
-    /**
-     * Sends an AI response request through the same StormAI backend used by the map page.
-     * Updates the placeholder message once the Spring Boot backend returns.
-     *
-     * @param prompt The string request from the user.
-     * @param loadingMessageId The unique id of the placeholder message already present in the UI.
-     */
-    suspend fun promptTestStream(
-        prompt: String,
-        loadingMessageId: Long,
-        onActions: (List<StormAiAction>) -> Unit = {},
-    ) {
-        try {
-            val location = resolveAssistantLocationParam()
-            stormAiRepository.submitRequest(input = prompt, location = location)
-                .onSuccess { response ->
-                    updateAssistantMessage(
-                        loadingMessageId = loadingMessageId,
-                        text = response.reply.ifBlank {
-                            "I couldn't generate a response for that. Try adding a specific location or asking again."
-                        },
-                        isLoading = false,
-                    )
-                    if (response.actions.isNotEmpty()) {
-                        withContext(Dispatchers.Main.immediate) {
-                            if (chatMessages.any { it.id == loadingMessageId }) {
-                                onActions(response.actions)
-                            }
-                        }
-                    }
-                }
-                .onFailure { error ->
-                    updateAssistantMessage(
-                        loadingMessageId = loadingMessageId,
-                        text = "Error: ${error.readableMessage()}",
-                        isLoading = false,
-                    )
-                }
-        } catch (e: Exception) {
-            val errorMsg = e.readableMessage()
-
-            Log.e("GenAIViewModel", "StormAI request failed: $errorMsg", e)
-
-            updateAssistantMessage(
-                loadingMessageId = loadingMessageId,
-                text = "Error: $errorMsg",
-                isLoading = false,
-            )
-        }
+    fun selectChatMode(mode: StormAiMode) {
+        if (chatMessages.isEmpty()) chatMode = mode
     }
 
     private suspend fun resolveAssistantLocationParam(): String {
-        val location = locationRepository.location.value
-            ?: runCatching { locationRepository.fetchCurrentLocation() }.getOrNull()
+        val location = locationRepository.location.value ?: try {
+            locationRepository.fetchCurrentLocation()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
 
-        return location?.let {
-            String.format(Locale.US, "%.6f,%.6f", it.latitude, it.longitude)
-        } ?: UNKNOWN_LOCATION
+        checkNotNull(location) { "Your current location is unavailable. Enable location access and try again." }
+        return String.format(Locale.US, "%.6f,%.6f", location.latitude, location.longitude)
     }
 
-    private suspend fun updateAssistantMessage(
-        loadingMessageId: Long,
-        text: String,
-        isLoading: Boolean
-    ) = withContext(Dispatchers.Main.immediate) {
+    private fun updateAssistantMessage(loadingMessageId: Long, text: String) {
         val index = chatMessages.indexOfFirst { it.id == loadingMessageId }
         if (index >= 0) {
-            chatMessages[index] = chatMessages[index].copy(
-                text = text,
-                isLoading = isLoading
-            )
+            chatMessages[index] = chatMessages[index].copy(text = text, isLoading = false)
         }
     }
 
     fun sendMessage(
         prompt: String,
         onActions: (List<StormAiAction>) -> Unit = {},
-        requestContext: String? = null,
+        mode: StormAiMode? = null,
         photos: List<Uri> = emptyList(),
-    ) {
-        if (prompt.isBlank() && photos.isEmpty()) return
-        chatMessages.add(ChatMessage(text = prompt, isUser = true, photos = photos))
-        if (prompt.isBlank()) return
+        hasRouteAttachment: Boolean = false,
+    ): Boolean {
+        val message = prompt.trim()
+        if (isSending || (message.isEmpty() && (photos.isEmpty() || hasRouteAttachment))) return false
+        val requestMode = if (hasRouteAttachment) StormAiMode.ROUTE else mode ?: chatMode
+        val showRouteAttachment = hasRouteAttachment ||
+            (chatMessages.isEmpty() && message.isNotEmpty() && requestMode == StormAiMode.ROUTE)
+        chatMessages.add(
+            ChatMessage(text = message, isUser = true, photos = photos, hasRouteAttachment = showRouteAttachment),
+        )
+        if (message.isEmpty()) return true
 
         val loadingMessage = ChatMessage(
             text = null,
@@ -118,21 +89,60 @@ class GenAIViewModel @Inject constructor(
         )
 
         chatMessages.add(loadingMessage)
-
-        val assistantInput = requestContext?.let { "$it\n\nUser request: $prompt" } ?: prompt
-        viewModelScope.launch {
-            promptTestStream(
-                prompt = assistantInput,
-                loadingMessageId = loadingMessage.id,
-                onActions = onActions,
-            )
+        val requestId = loadingMessage.id
+        val history = completedTurns.toList()
+        activeRequestId = requestId
+        activeRequest = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val response = stormAiRepository.submitChat(
+                    AssistantChatRequest(message, resolveAssistantLocationParam(), requestMode, history),
+                )
+                if (activeRequestId != requestId) return@launch
+                updateAssistantMessage(requestId, response.reply)
+                if (response.actions.isNotEmpty()) onActions(response.actions)
+                if (activeRequestId == requestId) rememberExchange(message, response.reply)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (activeRequestId == requestId) {
+                    Log.e("GenAIViewModel", "StormAI request failed", error)
+                    updateAssistantMessage(requestId, "Error: ${error.readableMessage()}")
+                }
+            } finally {
+                if (activeRequestId == requestId) {
+                    activeRequestId = null
+                    activeRequest = null
+                }
+            }
         }
+        activeRequest?.start()
+        return true
     }
 
     fun clearChat(): List<Uri> {
+        activeRequestId = null
+        activeRequest?.cancel()
+        activeRequest = null
+        completedTurns.clear()
+        chatMode = StormAiMode.INFO
         val photos = chatMessages.flatMap { it.photos }
         chatMessages.clear()
         return photos
+    }
+
+    private fun rememberExchange(message: String, reply: String) {
+        if (completedTurns.size == MAX_HISTORY_TURNS) {
+            completedTurns.removeFirst()
+            completedTurns.removeFirst()
+        }
+        completedTurns.addLast(AssistantChatTurn(AssistantChatRole.USER, message.historyText()))
+        completedTurns.addLast(AssistantChatTurn(AssistantChatRole.ASSISTANT, reply.historyText()))
+    }
+
+    private fun String.historyText(): String {
+        val text = trim()
+        val count = text.codePointCount(0, text.length)
+        return text.substring(0, text.offsetByCodePoints(0, minOf(count, MAX_HISTORY_CODE_POINTS)))
     }
 
     private fun Throwable.readableMessage(): String {
@@ -145,6 +155,7 @@ class GenAIViewModel @Inject constructor(
     }
 
     private companion object {
-        const val UNKNOWN_LOCATION = "unknown"
+        const val MAX_HISTORY_TURNS = 12
+        const val MAX_HISTORY_CODE_POINTS = 2_000
     }
 }

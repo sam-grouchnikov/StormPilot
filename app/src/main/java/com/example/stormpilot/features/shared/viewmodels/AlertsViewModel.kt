@@ -105,12 +105,12 @@ class AlertsViewModel @Inject constructor(
 
         useDashboardPlaceholderData = enabled
         dashboardPlaceholderAssetName = assetName.takeIf { enabled }
-        fetchJob?.cancel()
         if (enabled) {
             locationRepository.stopTracking()
             _locationGeoJson.value = GeoJsonData.JsonString(EMPTY_FEATURE_COLLECTION)
             loadDashboardPlaceholderAlerts(assetName)
         } else {
+            fetchJob?.cancel()
             _cityName.value = "Locating..."
             _uiState.value = AlertsUiState(isLoading = true)
             locationRepository.location.value?.let { loc ->
@@ -204,11 +204,20 @@ class AlertsViewModel @Inject constructor(
         }
     }
 
-    private fun fetchAlerts(latitude: Double, longitude: Double) {
-        if (useDashboardPlaceholderData) return
+    fun refresh(): Job? {
+        if (useDashboardPlaceholderData) {
+            val assetName = dashboardPlaceholderAssetName ?: return null
+            return loadDashboardPlaceholderAlerts(assetName, showLoading = false)
+        }
+        val location = locationRepository.location.value ?: return null
+        return fetchAlerts(location.latitude, location.longitude)
+    }
+
+    private fun fetchAlerts(latitude: Double, longitude: Double): Job? {
+        if (useDashboardPlaceholderData) return null
 
         fetchJob?.cancel()
-        fetchJob = viewModelScope.launch {
+        return viewModelScope.launch {
             val result = alertsRepository.fetchAlerts(latitude, longitude)
             ensureActive()
             result
@@ -221,12 +230,13 @@ class AlertsViewModel @Inject constructor(
                         error = error.message,
                     )
                 }
-        }
+        }.also { fetchJob = it }
     }
 
-    private fun loadDashboardPlaceholderAlerts(assetName: String) {
-        fetchJob = viewModelScope.launch {
-            _uiState.value = AlertsUiState(isLoading = true)
+    private fun loadDashboardPlaceholderAlerts(assetName: String, showLoading: Boolean = true): Job {
+        fetchJob?.cancel()
+        return viewModelScope.launch {
+            if (showLoading) _uiState.value = AlertsUiState(isLoading = true)
             val result = dashboardWeatherPlaceholderRepository.load(assetName)
             ensureActive()
             result
@@ -241,7 +251,7 @@ class AlertsViewModel @Inject constructor(
                         error = error.localizedMessage ?: "Dashboard placeholder alerts could not be loaded.",
                     )
                 }
-        }
+        }.also { fetchJob = it }
     }
 
     private fun List<NwsAlert>.toAlertsUiState(): AlertsUiState =

@@ -1,5 +1,6 @@
 package com.example.stormpilot.features.shared.data.api
 
+import com.example.stormpilot.core.StormAiMode
 import com.example.stormpilot.features.shared.data.alerts.NwsAlert
 import com.example.stormpilot.features.shared.data.routing.RouteResult
 import com.example.stormpilot.features.shared.data.search.PhotonBoundingBox
@@ -48,7 +49,13 @@ interface StormPilotApi {
 
     suspend fun analyzeRouteWarnings(request: RouteWarningAnalyzeRequest): RouteWarningAnalysis
 
-    suspend fun submitAssistantRequest(message: String, location: String): String
+    suspend fun submitAssistantRequest(
+        message: String,
+        location: String,
+        mode: StormAiMode? = null,
+    ): String
+
+    suspend fun submitAssistantChat(request: AssistantChatRequest): String
 
     suspend fun assistantResolveLocation(location: String): JsonObject
 

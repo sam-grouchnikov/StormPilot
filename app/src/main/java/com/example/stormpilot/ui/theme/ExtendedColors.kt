@@ -12,7 +12,7 @@ import androidx.compose.ui.graphics.toArgb
 /**
  * Seed used to generate the Material 3 Tonal Spot color scheme.
  */
-public val StormPilotColorSeed: Color = Color(0xFF8B8CFF)
+public val StormPilotColorSeed: Color = Color(0xFF8BBFFF)
 
 @Immutable
 public data class ExtendedColors(
@@ -272,6 +272,8 @@ public data class ExtendedStormAiColors(
     /** Dark scrim color behind the animated chat backdrop. */
     public val backdropScrim: Color,
     public val dimmedBackground: Color,
+    /** Fill of the selected Info or Route pill. */
+    public val chatModeSelectedContainer: Color,
 ) {
     public fun glowColors(): List<Color> =
         listOf(glowStop1, glowStop2, glowStop3)
@@ -415,7 +417,8 @@ private val LightExtendedColors = ExtendedColors(
         menu2 = Color(0xFF972F50),
         iconContent = Color(0xFF30265C),
         backdropScrim = Color(0xFF000000),
-        dimmedBackground = Color(0xFF403757)
+        dimmedBackground = Color(0xFF403757),
+        chatModeSelectedContainer = Color(0xFF80B9FF),
     ),
     profile = ExtendedProfileColors(
         avatarContainer = Color(0xFF466E2B),
@@ -550,8 +553,8 @@ private val DarkExtendedColors = ExtendedColors(
         menu2 = Color(0xFFF18C8C),
         iconContent = Color(0xFFFFFFFF),
         backdropScrim = Color(0xFF000000),
-        dimmedBackground = Color(0xFF242137)
-
+        dimmedBackground = Color(0xFF242137),
+        chatModeSelectedContainer = Color(0xFF005BBE),
     ),
     profile = ExtendedProfileColors(
         avatarContainer = Color(0xFF5D8F33),

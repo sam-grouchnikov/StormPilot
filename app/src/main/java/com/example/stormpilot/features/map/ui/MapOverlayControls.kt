@@ -1,6 +1,11 @@
 package com.example.stormpilot.features.map.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -43,8 +48,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.stormpilot.R
+import com.example.stormpilot.core.isAppInDarkMode
 import com.example.stormpilot.features.navigation.ui.components.coloredShadow
 import com.example.stormpilot.ui.theme.ExtendedColors
+import com.example.stormpilot.ui.theme.extendedColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,13 +60,14 @@ internal fun MapOverlayControls(
     onRadarOverlayChange: (Boolean) -> Unit,
     showSevereAlertsOverlay: Boolean,
     onSevereAlertsOverlayChange: (Boolean) -> Unit,
+    warningFilters: Set<WarningFilter>,
+    onWarningFiltersChange: (Set<WarningFilter>) -> Unit,
     navMode: Boolean,
     is2dNavView: Boolean,
     onNavViewToggleClick: () -> Unit,
     colors: ExtendedColors,
 ) {
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
-    val anyLayerEnabled = showRadarOverlay || showSevereAlertsOverlay
     val scheme = MaterialTheme.colorScheme
 
     Column(
@@ -67,13 +75,10 @@ internal fun MapOverlayControls(
     ) {
         FilledIconButton(
             onClick = { showLayersSheet = true },
+            modifier = Modifier.lightModeMapControlShadow(),
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = if (anyLayerEnabled) {
-                    scheme.primary
-                } else {
-                    colors.navigation.floatingControlContainer
-                },
-                contentColor = if (anyLayerEnabled) scheme.onPrimary else scheme.onSurface,
+                containerColor = colors.navigation.floatingControlContainer,
+                contentColor = scheme.onSurface,
             ),
         ) {
             Icon(
@@ -103,6 +108,7 @@ internal fun MapOverlayControls(
     }
 
     if (showLayersSheet) {
+        val darkMode = isAppInDarkMode()
         ModalBottomSheet(
             onDismissRequest = { showLayersSheet = false },
             containerColor = scheme.surfaceContainerLowest,
@@ -127,22 +133,78 @@ internal fun MapOverlayControls(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MapLayerOption(
                         label = "Radar",
-                        preview = R.drawable.map_layer_radar_preview,
+                        preview = if (darkMode) {
+                            R.drawable.map_layer_radar_preview
+                        } else {
+                            R.drawable.map_layer_radar_preview_light
+                        },
                         enabled = showRadarOverlay,
                         onEnabledChange = onRadarOverlayChange,
                         modifier = Modifier.weight(1f),
                     )
                     MapLayerOption(
                         label = "Warnings",
-                        preview = R.drawable.map_layer_warnings_preview,
+                        preview = if (darkMode) {
+                            R.drawable.map_layer_warnings_preview
+                        } else {
+                            R.drawable.map_layer_warnings_preview_light
+                        },
                         enabled = showSevereAlertsOverlay,
                         onEnabledChange = onSevereAlertsOverlayChange,
                         modifier = Modifier.weight(1f),
                     )
                 }
+                AnimatedVisibility(
+                    visible = showSevereAlertsOverlay,
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        WarningFilter.entries.forEach { filter ->
+                            val (darkPreview, lightPreview) = when (filter) {
+                                WarningFilter.Flood ->
+                                    R.drawable.map_layer_flood_preview to R.drawable.map_layer_flood_preview_light
+                                WarningFilter.Tornado ->
+                                    R.drawable.map_layer_tornado_preview to R.drawable.map_layer_tornado_preview_light
+                                WarningFilter.SevereThunderstorms ->
+                                    R.drawable.map_layer_thunderstorm_preview to R.drawable.map_layer_thunderstorm_preview_light
+                                WarningFilter.Watches ->
+                                    R.drawable.map_layer_watch_preview to R.drawable.map_layer_watch_preview_light
+                            }
+                            MapLayerOption(
+                                label = filter.label,
+                                preview = if (darkMode) darkPreview else lightPreview,
+                                enabled = filter in warningFilters,
+                                onEnabledChange = { enabled ->
+                                    onWarningFiltersChange(
+                                        if (enabled) warningFilters + filter else warningFilters - filter,
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                                compact = true,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+internal fun Modifier.lightModeMapControlShadow(): Modifier {
+    if (isAppInDarkMode()) return this
+
+    return coloredShadow(
+        color = MaterialTheme.extendedColors.navigation.floatingControlShadow,
+        blurRadius = 4.dp,
+        offsetY = 1.dp,
+        // Inset the shadow from the 48 dp touch target to the 40 dp button.
+        spread = (-4).dp,
+    )
 }
 
 @Composable
@@ -152,8 +214,10 @@ private fun MapLayerOption(
     enabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val extended = MaterialTheme.extendedColors
     val shape = MaterialTheme.shapes.medium
     Column(
         modifier = modifier
@@ -167,17 +231,21 @@ private fun MapLayerOption(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(4f / 3f)
+                .aspectRatio(if (compact) 1f else 4f / 3f)
                 .clip(shape)
-                .border(2.dp, if (enabled) scheme.primary else Color.Transparent, shape),
+                .border(2.dp, if (enabled) extended.theme.vibrantPrimary else Color.Transparent, shape),
         )
         Text(
             text = label,
             color = if (enabled) scheme.primary else scheme.onSurface,
-            style = MaterialTheme.typography.titleMedium,
+            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = if (compact) {
+                Modifier.padding(vertical = 6.dp)
+            } else {
+                Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            },
         )
     }
 }

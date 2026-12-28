@@ -189,11 +189,13 @@ internal fun StormAiChatSheet(
                                 .hazeSource(chatBackdrop)
                                 .drawWithCache {
                                     val horizon = if (!hasMessages) {
+                                        val centerGlow = if (darkMode) Color(0xFF429CFF) else colors.glowStop1
+                                        val middleGlow = if (darkMode) Color(0xFF376FDE) else colors.glowStop2
                                         Brush.radialGradient(
-                                            0f to colors.glowStop1.copy(alpha = 0.22f),
-                                            0.55f to colors.glowStop2.copy(alpha = 0.10f),
+                                            0f to centerGlow.copy(alpha = 0.22f),
+                                            0.55f to middleGlow.copy(alpha = 0.10f),
                                             1f to Color.Transparent,
-                                            center = Offset(size.width * 0.77f, size.height),
+                                            center = Offset(size.width / 2f, size.height),
                                             radius = (size.maxDimension * 0.85f).coerceAtLeast(1f),
                                         )
                                     } else {

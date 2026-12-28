@@ -1,6 +1,7 @@
 package com.example.stormpilot.features.shared.data.api
 
 import com.example.stormpilot.BuildConfig
+import com.example.stormpilot.core.StormAiMode
 import com.example.stormpilot.features.shared.data.alerts.NwsAlert
 import com.example.stormpilot.features.shared.data.routing.Maneuver
 import com.example.stormpilot.features.shared.data.routing.RouteResult
@@ -28,8 +29,10 @@ import org.json.JSONObject
 import org.maplibre.spatialk.geojson.Position
 
 @Singleton
-class HttpStormPilotApi @Inject constructor() : StormPilotApi {
-    private val baseUrl = BuildConfig.STORMPILOT_API_BASE_URL.trimEnd('/')
+class HttpStormPilotApi internal constructor(apiBaseUrl: String) : StormPilotApi {
+    @Inject constructor() : this(BuildConfig.STORMPILOT_API_BASE_URL)
+
+    private val baseUrl = apiBaseUrl.trimEnd('/')
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun health(): JsonObject =
@@ -144,13 +147,25 @@ class HttpStormPilotApi @Inject constructor() : StormPilotApi {
     override suspend fun analyzeRouteWarnings(request: RouteWarningAnalyzeRequest): RouteWarningAnalysis =
         parseRouteWarningAnalysis(postJSONObject("routes/warnings/analyze", request.toJson()))
 
-    override suspend fun submitAssistantRequest(message: String, location: String): String =
+    override suspend fun submitAssistantRequest(
+        message: String,
+        location: String,
+        mode: StormAiMode?,
+    ): String =
         getRootBody(
             "ai/chat",
             params(
                 param("location", location),
                 param("message", message),
+                param("mode", mode?.name),
             ),
+        )
+
+    override suspend fun submitAssistantChat(request: AssistantChatRequest): String =
+        postBody(
+            url = buildRootUrl("ai/chat"),
+            payload = request.toJson().toString(),
+            readTimeoutMs = CHAT_READ_TIMEOUT_MS,
         )
 
     override suspend fun assistantResolveLocation(location: String): JsonObject =
@@ -239,22 +254,27 @@ class HttpStormPilotApi @Inject constructor() : StormPilotApi {
         }
 
     private suspend fun postJSONObject(path: String, payload: JSONObject): JSONObject =
-        JSONObject(postBody(path, payload))
+        JSONObject(postBody(buildUrl(path), payload.toString()))
 
-    private suspend fun postBody(path: String, payload: JSONObject): String =
+    private suspend fun postBody(url: URL, payload: String, readTimeoutMs: Int = READ_TIMEOUT_MS): String =
         withContext(Dispatchers.IO) {
-            val connection = (buildUrl(path).openConnection() as HttpURLConnection).apply {
+            val connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
                 connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
+                readTimeout = readTimeoutMs
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("User-Agent", USER_AGENT)
             }
 
-            connection.outputStream.bufferedWriter().use { writer ->
-                writer.write(payload.toString())
+            try {
+                connection.outputStream.bufferedWriter().use { writer ->
+                    writer.write(payload)
+                }
+            } catch (error: IOException) {
+                connection.disconnect()
+                throw error
             }
             connection.readResponseBody()
         }
@@ -536,6 +556,7 @@ class HttpStormPilotApi @Inject constructor() : StormPilotApi {
         const val NO_TIMEOUT_MS = 0
         const val CONNECT_TIMEOUT_MS = 10_000
         const val READ_TIMEOUT_MS = 20_000
+        const val CHAT_READ_TIMEOUT_MS = 120_000
         const val STORM_AWARE_ROUTE_READ_TIMEOUT_MS = 60_000
         const val USER_AGENT = "StormPilot/1.0"
     }

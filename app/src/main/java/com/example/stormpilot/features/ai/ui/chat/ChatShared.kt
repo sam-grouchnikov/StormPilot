@@ -9,13 +9,23 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 data class ChatMessage(
@@ -36,6 +47,7 @@ data class ChatMessage(
     val isUser: Boolean,
     val isLoading: Boolean = false,
     val photos: List<Uri> = emptyList(),
+    val hasRouteAttachment: Boolean = false,
 )
 
 @Composable
@@ -78,35 +90,67 @@ fun ChatBubble(
                     ),
             exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 4 })
         ) {
-            Box(
-                modifier = Modifier
-                    .widthIn(max = 320.dp)
-                    .clip(shape)
-                    .drawBehind { drawRect(bubbleColor, alpha = bubbleOpacity) }
-                    .padding(start = 16.dp, top = 13.dp, bottom = 13.dp),
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                when {
-                    message.isLoading -> ThinkingIndicator()
-                    isUser -> Column(
-                        modifier = Modifier.padding(end = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (message.photos.isNotEmpty()) ChatPhotoStrip(message.photos)
-                        if (!message.text.isNullOrBlank()) {
-                            Text(
-                                text = message.text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurface,
-                            )
-                        }
-                    }
-                    else -> AnimatedAssistantText(
-                        text = message.text.orEmpty(),
-                        animate = animateReply,
-                        onLineShown = onAnimatedContentChanged,
+                if (isUser && message.hasRouteAttachment) {
+                    Icon(
+                        imageVector = Icons.Outlined.Route,
+                        contentDescription = "Route attachment",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
                     )
+                }
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = 320.dp)
+                        .clip(shape)
+                        .drawBehind { drawRect(bubbleColor, alpha = bubbleOpacity) }
+                        .padding(start = 16.dp, top = 13.dp, bottom = 13.dp),
+                ) {
+                    when {
+                        message.isLoading -> ThinkingIndicator()
+                        isUser -> Column(
+                            modifier = Modifier.padding(end = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (message.photos.isNotEmpty()) ChatPhotoStrip(message.photos)
+                            if (!message.text.isNullOrBlank()) {
+                                Text(
+                                    text = message.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurface,
+                                )
+                            }
+                        }
+                        else -> AnimatedAssistantText(
+                            text = message.text.orEmpty(),
+                            animate = animateReply,
+                            onLineShown = onAnimatedContentChanged,
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun ChatRouteAttachment(modifier: Modifier = Modifier, onRemove: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(colors.secondaryContainer)
+            .clickable(onClickLabel = "Remove route attachment", role = Role.Button, onClick = onRemove)
+            .heightIn(min = 36.dp)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Route, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(18.dp))
+        Text("Route attachment", color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelMedium)
+        Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(16.dp))
     }
 }

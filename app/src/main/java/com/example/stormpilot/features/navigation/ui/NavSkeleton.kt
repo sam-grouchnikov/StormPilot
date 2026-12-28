@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -84,6 +85,7 @@ fun NavSkeleton(username: String = "") {
     val isMapDestinationSelected = remember { mutableStateOf(false) }
     val showSettings = remember { mutableStateOf(false) }
     var showStormAiChat by remember { mutableStateOf(false) }
+    var stormAiDraft by rememberSaveable { mutableStateOf("") }
     var confirmationMessage by remember { mutableStateOf<String?>(null) }
     var confirmationRiskSummary by remember { mutableStateOf<String?>(null) }
     var confirmationConfirmLabel by remember { mutableStateOf("Confirm") }
@@ -180,7 +182,12 @@ fun NavSkeleton(username: String = "") {
         Box(modifier = Modifier.fillMaxSize()) {
             val voiceInput = rememberStormAiVoiceInput(micInteractions) { transcript ->
                 showStormAiChat = true
-                genAIViewModel.sendMessage(transcript, ::handleStormAiChatActions)
+                if (!genAIViewModel.sendMessage(transcript, ::handleStormAiChatActions)) {
+                    stormAiDraft = if (stormAiDraft.isBlank()) transcript else "$stormAiDraft\n$transcript"
+                }
+            }
+            LaunchedEffect(showStormAiChat) {
+                if (showStormAiChat) voiceInput.cancel()
             }
             Scaffold(
                 modifier = Modifier
@@ -281,6 +288,8 @@ fun NavSkeleton(username: String = "") {
                 visible = showStormAiChat,
                 onDismiss = { showStormAiChat = false },
                 viewModel = genAIViewModel,
+                inputText = stormAiDraft,
+                onInputTextChange = { stormAiDraft = it },
                 onActions = ::handleStormAiChatActions,
             )
 

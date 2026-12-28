@@ -1,5 +1,6 @@
 package com.example.stormpilot.features.map.ui
 
+import android.net.Uri
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -13,10 +14,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.maplibre.compose.expressions.dsl.Feature
+import org.maplibre.compose.expressions.dsl.and
+import org.maplibre.compose.expressions.dsl.any
 import org.maplibre.compose.expressions.dsl.asString
 import org.maplibre.compose.expressions.dsl.condition
 import org.maplibre.compose.expressions.dsl.contains
 import org.maplibre.compose.expressions.dsl.const
+import org.maplibre.compose.expressions.dsl.lowercase
 import org.maplibre.compose.expressions.dsl.switch
 import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.layers.FillLayer
@@ -170,20 +174,26 @@ internal fun PendingRouteLayer(
     )
 }
 
+internal enum class WarningFilter(val label: String) {
+    Flood("Flood"),
+    Tornado("Tornado"),
+    SevereThunderstorms("Severe thunderstorms"),
+    Watches("Watches"),
+}
+
 @Composable
 internal fun SevereAlertsLayers(
     visible: Boolean,
+    warningFilters: Set<WarningFilter>,
     alertsGeoJson: GeoJsonData?,
     opacity: Float,
     lastMapTapPosition: Position?,
     onAlertTapped: (Position, String) -> Unit,
 ) {
-    val alertsSource = rememberGeoJsonSource(
-        data = alertsGeoJson ?: GeoJsonData.JsonString("""{"type":"FeatureCollection","features":[]}"""),
-    )
+    if (!visible) return
 
-    if (!visible) {
-        return
+    if (WarningFilter.Watches in warningFilters) {
+        WatchLayers(opacity, lastMapTapPosition, onAlertTapped)
     }
 
     val colors = MaterialTheme.extendedColors
@@ -191,24 +201,33 @@ internal fun SevereAlertsLayers(
         Feature[const("event")],
         Feature[const("headline")],
         const(""),
+    ).lowercase()
+    val flood = alertEventType.contains("flood") and alertEventType.contains("warning")
+    val tornado = alertEventType.contains("tornado warning")
+    val severeThunderstorms = alertEventType.contains("severe thunderstorm warning")
+    val selectedWarnings = warningFilters.mapNotNull {
+        when (it) {
+            WarningFilter.Flood -> flood
+            WarningFilter.Tornado -> tornado
+            WarningFilter.SevereThunderstorms -> severeThunderstorms
+            WarningFilter.Watches -> null
+        }
+    }
+    if (selectedWarnings.isEmpty()) return
+
+    val filter = any(*selectedWarnings.toTypedArray())
+    val alertsSource = rememberGeoJsonSource(
+        data = alertsGeoJson ?: GeoJsonData.JsonString("""{"type":"FeatureCollection","features":[]}"""),
     )
     FillLayer(
         id = "alerts-fill",
         source = alertsSource,
+        filter = filter,
         opacity = const(opacity),
         color = switch(
-            condition(
-                alertEventType.contains("Tornado Warning"),
-                const(colors.alerts.mapTornadoFill),
-            ),
-            condition(
-                alertEventType.contains("Severe Thunderstorm Warning"),
-                const(colors.alerts.mapSevereThunderstormFill),
-            ),
-            condition(
-                alertEventType.contains("Flash Flood Warning"),
-                const(colors.alerts.mapFlashFloodFill),
-            ),
+            condition(tornado, const(colors.alerts.mapTornadoFill)),
+            condition(severeThunderstorms, const(colors.alerts.mapSevereThunderstormFill)),
+            condition(flood, const(colors.alerts.mapFlashFloodFill)),
             fallback = const(Color.Transparent),
         ),
         onClick = { features ->
@@ -219,6 +238,7 @@ internal fun SevereAlertsLayers(
     LineLayer(
         id = "alerts-outline-border",
         source = alertsSource,
+        filter = filter,
         color = const(colors.alerts.mapOutlineBorder),
         width = const(4.dp),
         onClick = { features ->
@@ -229,19 +249,11 @@ internal fun SevereAlertsLayers(
     LineLayer(
         id = "alerts-outline",
         source = alertsSource,
+        filter = filter,
         color = switch(
-            condition(
-                alertEventType.contains("Tornado Warning"),
-                const(colors.alerts.mapTornadoOutline),
-            ),
-            condition(
-                alertEventType.contains("Severe Thunderstorm Warning"),
-                const(colors.alerts.mapSevereThunderstormOutline),
-            ),
-            condition(
-                alertEventType.contains("Flash Flood Warning"),
-                const(colors.alerts.mapFlashFloodOutline),
-            ),
+            condition(tornado, const(colors.alerts.mapTornadoOutline)),
+            condition(severeThunderstorms, const(colors.alerts.mapSevereThunderstormOutline)),
+            condition(flood, const(colors.alerts.mapFlashFloodOutline)),
             fallback = const(Color.Transparent),
         ),
         width = const(2.dp),
@@ -249,8 +261,43 @@ internal fun SevereAlertsLayers(
             handleAlertLayerClick(features, lastMapTapPosition, onAlertTapped)
         },
     )
+}
 
+private val watchPolygonsUrl = Uri.parse(
+    "https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query",
+).buildUpon()
+    .appendQueryParameter("where", "prod_type LIKE '% Watch'")
+    .appendQueryParameter("outFields", "prod_type")
+    .appendQueryParameter("outSR", "4326")
+    .appendQueryParameter("f", "geojson")
+    .toString()
 
+@Composable
+private fun WatchLayers(
+    opacity: Float,
+    lastMapTapPosition: Position?,
+    onAlertTapped: (Position, String) -> Unit,
+) {
+    val watchSource = rememberGeoJsonSource(data = GeoJsonData.Uri(watchPolygonsUrl))
+    val watchColor = MaterialTheme.extendedColors.alerts.watchContent
+    FillLayer(
+        id = "watches-fill",
+        source = watchSource,
+        opacity = const(opacity),
+        color = const(watchColor.copy(alpha = 0.14f)),
+        onClick = { features ->
+            handleAlertLayerClick(features, lastMapTapPosition, onAlertTapped)
+        },
+    )
+    LineLayer(
+        id = "watches-outline",
+        source = watchSource,
+        color = const(watchColor),
+        width = const(2.dp),
+        onClick = { features ->
+            handleAlertLayerClick(features, lastMapTapPosition, onAlertTapped)
+        },
+    )
 }
 
 @Composable

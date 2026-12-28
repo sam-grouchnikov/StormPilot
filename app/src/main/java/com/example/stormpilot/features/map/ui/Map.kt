@@ -340,6 +340,7 @@ fun MapsPage(
     var showTripSummary by remember { mutableStateOf(false) }
     var showRadarOverlay by remember { mutableStateOf(false) }
     var showSevereAlertsOverlay by remember { mutableStateOf(false) }
+    var warningFilters by remember { mutableStateOf(WarningFilter.entries.toSet()) }
 
     val selectedRadarKey = selectedRadarSite
         ?.takeIf { showRadarOverlay }
@@ -651,6 +652,8 @@ fun MapsPage(
                 onSevereAlertsOverlayChange = { enabled ->
                     showSevereAlertsOverlay = enabled
                 },
+                warningFilters = warningFilters,
+                onWarningFiltersChange = { warningFilters = it },
                 navMode = navMode,
                 is2dNavView = is2dNavView,
                 onNavViewToggleClick = {
@@ -721,6 +724,7 @@ fun MapsPage(
                     )
                     SevereAlertsLayers(
                         visible = showSevereAlertsOverlay,
+                        warningFilters = warningFilters,
                         alertsGeoJson = uiState.alertsGeoJson,
                         opacity = severeAlertsOverlayOpacity,
                         lastMapTapPosition = lastMapTapPosition,

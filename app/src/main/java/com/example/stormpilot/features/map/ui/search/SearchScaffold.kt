@@ -82,11 +82,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.stormpilot.features.common.ui.AccountMenuAnchor
-import com.example.stormpilot.features.navigation.ui.components.coloredShadow
+import com.example.stormpilot.features.map.ui.lightModeMapControlShadow
 import com.example.stormpilot.features.shared.data.routing.formatDistance
 import com.example.stormpilot.features.shared.data.routing.formatDuration
 import com.example.stormpilot.features.shared.data.search.PhotonFeature
-import com.example.stormpilot.ui.theme.extendedColors
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 
@@ -269,7 +268,8 @@ fun SearchScaffold(
                         ),
                         modifier = Modifier
                             .offset { IntOffset(x = 0, y = chevronOffset.value) }
-                            .graphicsLayer { alpha = chevronAlpha.value },
+                            .graphicsLayer { alpha = chevronAlpha.value }
+                            .lightModeMapControlShadow(),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.ExpandLess,

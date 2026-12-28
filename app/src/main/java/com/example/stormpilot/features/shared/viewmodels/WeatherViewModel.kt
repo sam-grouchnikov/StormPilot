@@ -69,12 +69,12 @@ class WeatherViewModel @Inject constructor(
 
         useDashboardPlaceholderData = enabled
         dashboardPlaceholderAssetName = assetName.takeIf { enabled }
-        fetchJob?.cancel()
 
         if (enabled) {
             locationRepository.stopTracking()
             loadDashboardPlaceholder(assetName)
         } else {
+            fetchJob?.cancel()
             _cityName.value = "Locating..."
             _uiState.value = WeatherUiState(isLoading = true)
             locationRepository.location.value?.let { location ->
@@ -133,11 +133,20 @@ class WeatherViewModel @Inject constructor(
         }
     }
 
-    private fun fetchWeather(latitude: Double, longitude: Double) {
-        if (useDashboardPlaceholderData) return
+    fun refresh(): Job? {
+        if (useDashboardPlaceholderData) {
+            val assetName = dashboardPlaceholderAssetName ?: return null
+            return loadDashboardPlaceholder(assetName, showLoading = false)
+        }
+        val location = locationRepository.location.value ?: return null
+        return fetchWeather(location.latitude, location.longitude)
+    }
+
+    private fun fetchWeather(latitude: Double, longitude: Double): Job? {
+        if (useDashboardPlaceholderData) return null
 
         fetchJob?.cancel()
-        fetchJob = viewModelScope.launch {
+        return viewModelScope.launch {
             val result = weatherRepository.fetchWeather(latitude, longitude)
             ensureActive()
             result
@@ -156,12 +165,13 @@ class WeatherViewModel @Inject constructor(
                         error = error.localizedMessage ?: "Weather data could not be loaded.",
                     )
                 }
-        }
+        }.also { fetchJob = it }
     }
 
-    private fun loadDashboardPlaceholder(assetName: String) {
-        fetchJob = viewModelScope.launch {
-            _uiState.value = WeatherUiState(isLoading = true)
+    private fun loadDashboardPlaceholder(assetName: String, showLoading: Boolean = true): Job {
+        fetchJob?.cancel()
+        return viewModelScope.launch {
+            if (showLoading) _uiState.value = WeatherUiState(isLoading = true)
             val result = dashboardWeatherPlaceholderRepository.load(assetName)
             ensureActive()
             result
@@ -182,7 +192,7 @@ class WeatherViewModel @Inject constructor(
                         error = error.localizedMessage ?: "Dashboard placeholder data could not be loaded.",
                     )
                 }
-        }
+        }.also { fetchJob = it }
     }
 
     private suspend fun reverseGeocode(latitude: Double, longitude: Double): String? =
